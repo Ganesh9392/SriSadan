@@ -1,0 +1,1906 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bath,
+  BedDouble,
+  Cctv,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  Droplets,
+  HeartHandshake,
+  Image as ImageIcon,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Tv,
+  Utensils,
+  WashingMachine,
+  Wifi,
+  X,
+  Zap,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { PropertyCard } from "@/components/property-card";
+import { PublicShell } from "@/components/public-shell";
+import { SearchPanel } from "@/components/search-panel";
+import { createBookingEnquiry } from "@/lib/api/bookings";
+import { formatApiErrorMessage } from "@/lib/api/client";
+import {
+  applyHostelListing,
+  getFacilitiesCatalog,
+  getFeaturedHostels,
+  getHostelCities,
+  getHostelDetail,
+  getHostelFacilities,
+  getHostelFoodMenu,
+  getHostelPhotos,
+  getHostelReviews,
+  getHostelRooms,
+  listHostels,
+  postHostelReview,
+} from "@/lib/api/hostels";
+import { submitContactInquiry } from "@/lib/api/interactions";
+import { getOwnerPreview } from "@/lib/api/owner";
+import {
+  mapHostelSummaryToProperty,
+  type AccommodationType,
+  type FacilityDto,
+  type FoodMenuDayDto,
+  type HostelPhotoDto,
+  type ReviewDto,
+  type RoomListingSummaryDto,
+} from "@/lib/api/types";
+import { useAuth } from "@/lib/auth-context";
+import {
+  ACCOMMODATION_TYPES,
+  FACILITY_ITEMS,
+  GALLERY_CATEGORIES,
+  formatDisplayDate,
+  formatINR,
+} from "@/lib/stays-data";
+
+type SitePageName =
+  | "home"
+  | "listings"
+  | "detail"
+  | "facilities"
+  | "rooms"
+  | "food"
+  | "photos"
+  | "contact"
+  | "list-hostel";
+
+export function SitePage({ page, propertyId }: { page: SitePageName; propertyId?: string }) {
+  let content: ReactNode;
+  switch (page) {
+    case "home":
+      content = <HomePage />;
+      break;
+    case "listings":
+      content = <ListingsPage />;
+      break;
+    case "detail":
+      content = <DetailPage propertyId={propertyId ?? ""} />;
+      break;
+    case "facilities":
+      content = <FacilitiesPage />;
+      break;
+    case "rooms":
+      content = <RoomsPage />;
+      break;
+    case "food":
+      content = <FoodPage />;
+      break;
+    case "photos":
+      content = <PhotosPage />;
+      break;
+    case "contact":
+      content = <ContactPage />;
+      break;
+    case "list-hostel":
+      content = <ListHostelPage />;
+      break;
+  }
+  return <PublicShell>{content}</PublicShell>;
+}
+
+function PageIntro({
+  eyebrow,
+  title,
+  description,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="max-w-3xl">
+      <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">{eyebrow}</p>
+      <h1 className="mt-3 text-3xl font-extrabold leading-tight text-foreground sm:text-4xl">
+        {title}
+      </h1>
+      <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function HomePage() {
+  const navigate = useNavigate();
+  const { searchCity, searchType, setSearchFilters } = useAuth();
+
+  const featuredQuery = useQuery({
+    queryKey: ["hostels", "featured"],
+    queryFn: getFeaturedHostels,
+    staleTime: 30_000,
+  });
+
+  const featuredProperties = (featuredQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
+
+  const onSearch = (city: string, type: AccommodationType | "Any") => {
+    setSearchFilters(city, type);
+    void navigate({ to: "/verified-listings" });
+  };
+
+  return (
+    <>
+      <section className="home-hero relative isolate min-h-[520px] border-b border-border">
+        <div className="mx-auto flex min-h-[520px] max-w-7xl items-center px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="w-full max-w-[670px]">
+            <div className="mb-5 inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-2 text-xs font-bold text-primary">
+              <ShieldCheck className="size-4 text-brand-gold" /> Trusted stays across India
+            </div>
+            <h1 className="max-w-[620px] text-4xl font-extrabold leading-[1.08] text-primary sm:text-5xl">
+              Find Your Stay.
+              <br />
+              Feel at Home.
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-foreground sm:text-lg">
+              Discover verified hostels and PGs across India, with the right room, everyday
+              comforts, and a place to belong.
+            </p>
+            <div className="mt-8 max-w-[720px]">
+              <SearchPanel initialCity={searchCity} initialType={searchType} onSearch={onSearch} />
+            </div>
+            <p className="mt-3 text-xs font-medium text-muted-foreground">
+              No booking fee · Real local stays · Monthly prices upfront
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-b border-border bg-background">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-7 sm:px-6 md:grid-cols-4 lg:px-8">
+          {[
+            { icon: ShieldCheck, title: "Trusted & verified", sub: "Every stay checked" },
+            { icon: Sparkles, title: "Fair monthly prices", sub: "Clear costs upfront" },
+            { icon: HeartHandshake, title: "Dedicated support", sub: "Here when you need us" },
+            { icon: Star, title: "Real resident reviews", sub: "Experiences that matter" },
+          ].map(({ icon: Icon, title, sub }) => (
+            <div key={title} className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-primary">
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-bold text-foreground">{title}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <PageIntro
+            eyebrow="A good place to begin"
+            title="Popular stays near you"
+            description="Explore welcoming, verified hostels in some of India's most loved cities."
+          />
+          <Button variant="outline" asChild>
+            <Link to="/verified-listings">
+              See all stays <ChevronRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
+
+        {featuredQuery.isLoading ? (
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="h-80 animate-pulse rounded-lg border border-border bg-muted"
+              />
+            ))}
+          </div>
+        ) : featuredQuery.isError ? (
+          <div className="mt-8 rounded-lg border border-border bg-card p-6 text-sm text-destructive">
+            Could not load verified stays right now. Please try again shortly.
+          </div>
+        ) : featuredProperties.length === 0 ? (
+          <div className="mt-8 rounded-lg border border-dashed border-border bg-card px-6 py-12 text-center">
+            <h2 className="text-xl font-bold">Verified stays coming soon</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Properties appear here once our team completes physical verification.
+            </p>
+            <Button variant="secondary" className="mt-5" asChild>
+              <Link to="/list-your-hostel">List your hostel</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {featuredProperties.map((property) => (
+              <PropertyCard key={property.id} property={property} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="bg-page-tint">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.2fr_1fr] md:items-center lg:px-8 lg:py-14">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+              For property owners
+            </p>
+            <h2 className="mt-3 text-3xl font-extrabold leading-tight text-foreground">
+              A better way to welcome residents.
+            </h2>
+            <p className="mt-3 max-w-xl leading-7 text-muted-foreground">
+              Share your property with people looking for a dependable place to stay. Every listing
+              is physically verified before it goes live.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 md:justify-end">
+            <Button variant="secondary" asChild>
+              <Link to="/list-your-hostel">List your hostel</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/owner/dashboard">Owner dashboard</Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ListingsPage() {
+  const { searchCity, searchType, setSearchFilters } = useAuth();
+  const [sort, setSort] = useState<"recommended" | "price">("recommended");
+  const [page, setPage] = useState(1);
+
+  const ordering = sort === "price" ? "monthly_rent" : "-rating";
+  const listingsQuery = useQuery({
+    queryKey: ["hostels", "list", searchCity, searchType, ordering, page],
+    queryFn: () =>
+      listHostels({
+        city: searchCity,
+        accommodation: searchType,
+        ordering,
+        page,
+        pageSize: 9,
+      }),
+    staleTime: 15_000,
+  });
+
+  const properties = (listingsQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
+  const totalCount = listingsQuery.data?.count ?? 0;
+
+  const onSearch = (city: string, type: AccommodationType | "Any") => {
+    setSearchFilters(city, type);
+    setPage(1);
+  };
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <PageIntro
+        eyebrow="Verified listings"
+        title="Find a place that feels right."
+        description="Compare trusted hostels and PG stays by city, room type, price, and the details that make everyday living easier."
+      />
+      <div className="mt-7 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
+        <SearchPanel
+          key={`${searchCity}-${searchType}`}
+          initialCity={searchCity}
+          initialType={searchType}
+          onSearch={onSearch}
+        />
+        <label className="grid gap-1.5 text-xs font-bold text-muted-foreground">
+          Sort by
+          <select
+            className="form-control min-w-48"
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value === "price" ? "price" : "recommended");
+              setPage(1);
+            }}
+          >
+            <option value="recommended">Top rated</option>
+            <option value="price">Lowest monthly rent</option>
+          </select>
+        </label>
+      </div>
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <p className="text-sm text-muted-foreground">
+          <strong className="text-foreground">{totalCount}</strong> verified stays{" "}
+          {searchCity ? `in ${searchCity}` : "across India"}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(["Any", ...ACCOMMODATION_TYPES] as const).map((type) => (
+            <Button
+              key={type}
+              size="sm"
+              variant={searchType === type ? "default" : "outline"}
+              onClick={() => {
+                setSearchFilters(searchCity, type);
+                setPage(1);
+              }}
+            >
+              {type === "Any" ? "All types" : type}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {listingsQuery.isLoading ? (
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {[1, 2, 3, 4, 5, 6].map((idx) => (
+            <div
+              key={idx}
+              className="h-80 animate-pulse rounded-lg border border-border bg-muted"
+            />
+          ))}
+        </div>
+      ) : listingsQuery.isError ? (
+        <div className="mt-8 rounded-lg border border-border bg-card p-6 text-center">
+          <p className="font-bold text-destructive">Unable to load stays right now</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {formatApiErrorMessage(listingsQuery.error)}
+          </p>
+          <Button variant="outline" className="mt-4" onClick={() => void listingsQuery.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : properties.length > 0 ? (
+        <>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {properties.map((property) => (
+              <PropertyCard key={property.id} property={property} />
+            ))}
+          </div>
+          {(listingsQuery.data?.previous || listingsQuery.data?.next) && (
+            <div className="mt-8 flex items-center justify-between border-t border-border pt-6">
+              <Button
+                variant="outline"
+                disabled={!listingsQuery.data?.previous}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <span className="text-sm font-semibold text-muted-foreground">Page {page}</span>
+              <Button
+                variant="outline"
+                disabled={!listingsQuery.data?.next}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="mt-8 rounded-lg border border-dashed border-border bg-card px-6 py-12 text-center">
+          <h2 className="text-xl font-bold">No stays match those filters yet</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Try another city or accommodation type.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-5"
+            onClick={() => {
+              setSearchFilters("", "Any");
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </Button>
+        </div>
+      )}
+
+      <div className="mt-10 rounded-lg border border-border bg-page-tint p-5 sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-bold">A property owner?</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              List your hostel with SRI SADAN and reach more residents.
+            </p>
+          </div>
+          <Button variant="secondary" asChild>
+            <Link to="/list-your-hostel">List your hostel</Link>
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function DetailPage({ propertyId }: { propertyId: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated } = useAuth();
+  const [activeTab, setActiveTab] = useState("Overview");
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [isOwnerPreview, setIsOwnerPreview] = useState(false);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [selectedRoomOption, setSelectedRoomOption] = useState<string>("general");
+  const [bookingNotes, setBookingNotes] = useState("");
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setIsOwnerPreview(params.get("preview") === "owner");
+    }
+  }, [propertyId]);
+
+  const ownerPreviewActive = isOwnerPreview && user?.role === "owner";
+
+  const previewQuery = useQuery({
+    queryKey: ["owner", "preview", propertyId],
+    queryFn: getOwnerPreview,
+    enabled: ownerPreviewActive,
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ["hostel", "detail", propertyId],
+    queryFn: () => getHostelDetail(propertyId),
+    enabled: Boolean(propertyId) && !ownerPreviewActive,
+  });
+
+  const facilitiesQuery = useQuery({
+    queryKey: ["hostel", "facilities", propertyId],
+    queryFn: () => getHostelFacilities(propertyId),
+    enabled: Boolean(detailQuery.data) && !ownerPreviewActive,
+  });
+
+  const roomsQuery = useQuery({
+    queryKey: ["hostel", "rooms", propertyId],
+    queryFn: () => getHostelRooms(propertyId),
+    enabled: Boolean(detailQuery.data) && !ownerPreviewActive,
+  });
+
+  const menuQuery = useQuery({
+    queryKey: ["hostel", "food-menu", propertyId],
+    queryFn: () => getHostelFoodMenu(propertyId),
+    enabled: Boolean(detailQuery.data) && !ownerPreviewActive,
+  });
+
+  const photosQuery = useQuery({
+    queryKey: ["hostel", "photos", propertyId],
+    queryFn: () => getHostelPhotos(propertyId),
+    enabled: Boolean(detailQuery.data) && !ownerPreviewActive,
+  });
+
+  const reviewsQuery = useQuery({
+    queryKey: ["hostel", "reviews", propertyId],
+    queryFn: () => getHostelReviews(propertyId),
+    enabled: Boolean(detailQuery.data) && !ownerPreviewActive,
+  });
+
+  const isLoading = ownerPreviewActive ? previewQuery.isLoading : detailQuery.isLoading;
+  const detail = ownerPreviewActive ? previewQuery.data?.hostel : detailQuery.data;
+
+  if (isLoading) {
+    return (
+      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="h-96 animate-pulse rounded-lg border border-border bg-muted" />
+      </main>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <PageIntro
+          eyebrow="Stay details"
+          title="This stay is not available."
+          description="It may not be verified yet or may have moved. Browse our verified listings to discover another welcoming place."
+        />
+        <Button className="mt-6" asChild>
+          <Link to="/verified-listings">Browse verified stays</Link>
+        </Button>
+      </main>
+    );
+  }
+
+  const property = mapHostelSummaryToProperty(detail);
+  const roomSummaries: RoomListingSummaryDto[] = ownerPreviewActive
+    ? (previewQuery.data?.room_listings ?? [])
+    : (roomsQuery.data?.results ?? []);
+  const facilities: FacilityDto[] = ownerPreviewActive
+    ? detail.facility_items
+    : (facilitiesQuery.data?.results ?? detail.facility_items ?? []);
+  const menuDays: FoodMenuDayDto[] = ownerPreviewActive
+    ? (previewQuery.data?.food_menu ?? [])
+    : (menuQuery.data?.menu ?? []);
+  const foodNote = detail.food_note;
+  const mealTimings = detail.meal_timings;
+  const photos: HostelPhotoDto[] = ownerPreviewActive
+    ? (previewQuery.data?.photos ?? [])
+    : (photosQuery.data?.results ?? []);
+  const reviews: ReviewDto[] = ownerPreviewActive ? [] : (reviewsQuery.data?.results ?? []);
+
+  const tabs = ["Overview", "Facilities", "Rooms & Sharing", "Food Menu", "Photos", "Reviews"];
+
+  const submitBooking = async (roomSharing: number | null, roomTypeLabel: string, notes = "") => {
+    if (ownerPreviewActive || detail.verification_status !== "approved") {
+      toast.error("Booking enquiries can only be submitted on published verified listings.");
+      return;
+    }
+    if (!isAuthenticated || !user) {
+      toast("Please log in as a resident to submit a booking enquiry.");
+      void navigate({ to: "/login", search: { redirect: `/hostels/${detail.id}` } as never });
+      return;
+    }
+    if (user.role !== "resident") {
+      toast.error("Please sign in with a resident account to submit booking enquiries.");
+      return;
+    }
+    if (submittingBooking) return;
+    setSubmittingBooking(true);
+    try {
+      const booking = await createBookingEnquiry({
+        hostel_id: detail.id,
+        room_sharing: roomSharing,
+        room_type: roomTypeLabel,
+        notes,
+      });
+      toast.success(
+        `Enquiry ${booking.reference} sent for ${booking.room_type}. The property owner will follow up.`,
+      );
+      setBookingModalOpen(false);
+      setBookingNotes("");
+      void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "Could not submit your booking enquiry."));
+    } finally {
+      setSubmittingBooking(false);
+    }
+  };
+
+  const openGeneralBooking = () => {
+    if (!isAuthenticated) {
+      toast("Please log in as a resident to enquire about availability.");
+      void navigate({ to: "/login", search: { redirect: `/hostels/${detail.id}` } as never });
+      return;
+    }
+    setSelectedRoomOption(roomSummaries[0] ? String(roomSummaries[0].sharing) : "general");
+    setBookingModalOpen(true);
+  };
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to="/verified-listings"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary"
+        >
+          <ChevronRight className="size-4 rotate-180" />
+          All verified stays
+        </Link>
+        {ownerPreviewActive && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/owner/dashboard">Return to owner dashboard</Link>
+          </Button>
+        )}
+      </div>
+
+      {ownerPreviewActive && detail.verification_status !== "approved" && (
+        <div className="mt-4 rounded-md border border-border bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground">
+          Owner preview · Verification status:{" "}
+          <span className="capitalize">{detail.verification_status}</span>. This property is not
+          visible to the public until physical verification is approved.
+        </div>
+      )}
+
+      <div className="mt-5 overflow-hidden rounded-lg border border-border bg-card">
+        <img
+          src={property.image}
+          alt={`${property.name} hostel building`}
+          className="max-h-[500px] min-h-56 w-full object-cover"
+        />
+        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              {detail.verification_status === "approved" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-sm bg-accent px-2.5 py-1 text-xs font-bold text-primary">
+                  <ShieldCheck className="size-4 text-brand-gold" />
+                  Verified property
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-sm bg-muted px-2.5 py-1 text-xs font-bold capitalize text-muted-foreground">
+                  {detail.verification_status} verification
+                </span>
+              )}
+              <span className="rounded-sm bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                {property.accommodation}
+              </span>
+            </div>
+            <h1 className="mt-3 text-3xl font-extrabold text-foreground sm:text-4xl">
+              {property.name}
+            </h1>
+            <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <MapPin className="size-4" />
+              {property.locality}, {property.city}
+            </p>
+            <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
+              <Star className="size-4 fill-current text-brand-gold" />
+              {property.reviews > 0 ? (
+                <>
+                  {property.rating.toFixed(1)}
+                  <span className="font-normal text-muted-foreground">
+                    ({property.reviews} resident reviews)
+                  </span>
+                </>
+              ) : (
+                <span className="font-normal text-muted-foreground">No reviews yet</span>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 lg:justify-end">
+            <p>
+              <strong className="block text-2xl font-extrabold text-primary">
+                {formatINR(property.monthlyRent)}
+              </strong>
+              <span className="text-xs text-muted-foreground">starting monthly rent</span>
+            </p>
+            <Button variant="secondary" size="lg" onClick={openGeneralBooking}>
+              Book your slot
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          { label: "Rooms", value: property.rooms },
+          { label: "Floors", value: property.floors },
+          { label: "Beds", value: property.beds },
+          { label: "Lift", value: property.lift ? "Available" : "Not available" },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-md border border-border bg-card px-4 py-4">
+            <p className="text-xs font-semibold text-muted-foreground">{stat.label}</p>
+            <p className="mt-1 text-lg font-extrabold text-foreground">{stat.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div
+        className="dashboard-scrollbar mt-8 flex gap-1 overflow-x-auto border-b border-border"
+        role="tablist"
+        aria-label="Hostel information"
+      >
+        {tabs.map((tab) => (
+          <Button
+            key={tab}
+            role="tab"
+            aria-selected={activeTab === tab}
+            variant="ghost"
+            className={`shrink-0 rounded-none border-b-2 px-4 ${activeTab === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}
+            onClick={() => setActiveTab(tab)}
+          >
+            {tab}
+          </Button>
+        ))}
+      </div>
+
+      <div className="py-8" role="tabpanel">
+        {activeTab === "Overview" && (
+          <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
+            <div>
+              <h2 className="text-2xl font-extrabold">A little more about this stay</h2>
+              <p className="mt-3 max-w-3xl leading-7 text-muted-foreground">
+                {property.description || detail.address}
+              </p>
+              <h3 className="mt-8 text-lg font-bold">Why residents choose it</h3>
+              {facilities.length > 0 ? (
+                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {facilities.map((facility) => (
+                    <li key={facility.id} className="flex items-center gap-2 text-sm">
+                      <CircleCheck className="size-4 text-primary" />
+                      {facility.title}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Amenities list will be updated by the property owner soon.
+                </p>
+              )}
+            </div>
+            <div className="rounded-lg border border-border bg-page-tint p-5">
+              <h3 className="text-lg font-bold">A comfortable place to land</h3>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Verified by SRI SADAN for safe, clean, and dependable resident living. Enquiries
+                connect directly with the property owner.
+              </p>
+              <Button className="mt-5 w-full" variant="secondary" onClick={openGeneralBooking}>
+                Ask about availability
+              </Button>
+            </div>
+          </div>
+        )}
+        {activeTab === "Facilities" && (
+          <FacilityGrid compact selectedTitles={facilities.map((f) => f.title)} />
+        )}
+        {activeTab === "Rooms & Sharing" && (
+          <RoomCards
+            rooms={roomSummaries}
+            coverImage={property.image}
+            onBook={(room) => void submitBooking(room.sharing, room.title)}
+          />
+        )}
+        {activeTab === "Food Menu" && (
+          <WeeklyMenu menu={menuDays} foodNote={foodNote} mealTimings={mealTimings} />
+        )}
+        {activeTab === "Photos" && <GalleryGrid photos={photos} onSelect={setLightbox} />}
+        {activeTab === "Reviews" && (
+          <ReviewList
+            hostelId={detail.id}
+            reviews={reviews}
+            averageRating={reviewsQuery.data?.average_rating ?? property.rating}
+            reviewCount={reviewsQuery.data?.review_count ?? property.reviews}
+            canSubmitReview={Boolean(user?.role === "resident" && !ownerPreviewActive)}
+          />
+        )}
+      </div>
+
+      {bookingModalOpen && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-primary/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Submit booking enquiry"
+        >
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-soft">
+            <div className="flex items-center justify-between gap-4 border-b border-border pb-3">
+              <h2 className="text-lg font-extrabold">Enquire about {property.name}</h2>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Close booking dialog"
+                onClick={() => setBookingModalOpen(false)}
+              >
+                <X />
+              </Button>
+            </div>
+            <form
+              className="mt-4 space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (selectedRoomOption === "general") {
+                  void submitBooking(null, "General availability enquiry", bookingNotes);
+                } else {
+                  const chosen = roomSummaries.find(
+                    (r) => String(r.sharing) === selectedRoomOption,
+                  );
+                  void submitBooking(
+                    chosen?.sharing ?? Number(selectedRoomOption),
+                    chosen?.title ?? `${selectedRoomOption} sharing`,
+                    bookingNotes,
+                  );
+                }
+              }}
+            >
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Preferred room option
+                <select
+                  className="form-control"
+                  value={selectedRoomOption}
+                  onChange={(event) => setSelectedRoomOption(event.target.value)}
+                >
+                  {roomSummaries.map((room) => (
+                    <option key={room.id} value={String(room.sharing)}>
+                      {room.title} ({formatINR(room.rent)}/month · {room.available} available)
+                    </option>
+                  ))}
+                  <option value="general">General availability enquiry</option>
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Message or move-in timeline (optional)
+                <Textarea
+                  value={bookingNotes}
+                  onChange={(event) => setBookingNotes(event.target.value)}
+                  maxLength={500}
+                  placeholder="Preferred move-in date or questions for the owner"
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Submitting an enquiry requests availability confirmation from the property owner.
+                Bed allocation is confirmed directly by the owner.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setBookingModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="secondary" disabled={submittingBooking}>
+                  {submittingBooking ? "Sending..." : "Send enquiry"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
+    </main>
+  );
+}
+
+const facilityIconMap: Record<string, typeof Wifi> = {
+  wifi: Wifi,
+  bed: BedDouble,
+  bath: Bath,
+  food: Utensils,
+  laundry: WashingMachine,
+  camera: Cctv,
+  power: Zap,
+  water: Droplets,
+  tv: Tv,
+};
+
+function FacilityGrid({
+  compact = false,
+  selectedTitles,
+  catalog,
+}: {
+  compact?: boolean;
+  selectedTitles?: string[] | undefined;
+  catalog?: FacilityDto[] | undefined;
+}) {
+  const items = catalog && catalog.length > 0 ? catalog : FACILITY_ITEMS;
+
+  return (
+    <section>
+      {!compact && (
+        <PageIntro
+          eyebrow="Everyday comforts"
+          title="Thoughtful facilities, right where you need them."
+          description="The essentials that make a stay easier, safer, and more comfortable."
+        />
+      )}
+      <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${compact ? "mt-2" : "mt-8"}`}>
+        {items.map((item, index) => {
+          const Icon = facilityIconMap[item.icon] ?? Sparkles;
+          const image =
+            item.icon === "food"
+              ? "/images/sri-sadan-meal.png"
+              : item.icon === "bed" || item.icon === "bath"
+                ? "/images/sri-sadan-room.png"
+                : "/images/sri-sadan-building.png";
+          const included = !selectedTitles || selectedTitles.includes(item.title);
+          return (
+            <article
+              key={item.title || index}
+              className={`overflow-hidden rounded-lg border border-border bg-card ${!included ? "opacity-55" : ""}`}
+            >
+              <div className="relative aspect-[2.1] bg-muted">
+                <img src={image} alt={item.title} className="size-full object-cover" />
+                <span className="absolute bottom-3 left-3 grid size-10 place-items-center rounded-md bg-background text-primary">
+                  <Icon className="size-5" />
+                </span>
+              </div>
+              <div className="p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-bold">{item.title}</h2>
+                  {included && <Check className="size-4 shrink-0 text-primary" />}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.description}</p>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function HostelContextSelector({
+  selectedId,
+  onChange,
+}: {
+  selectedId: string;
+  onChange: (id: string) => void;
+}) {
+  const hostelsQuery = useQuery({
+    queryKey: ["hostels", "selector"],
+    queryFn: () => listHostels({ pageSize: 50 }),
+    staleTime: 60_000,
+  });
+  const hostels = hostelsQuery.data?.results ?? [];
+
+  return (
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-page-tint p-4">
+      <div>
+        <p className="text-sm font-bold text-foreground">View property-specific details</p>
+        <p className="text-xs text-muted-foreground">
+          {hostels.length > 0
+            ? "Choose a verified hostel to view its live database records."
+            : "No verified hostels are published yet."}
+        </p>
+      </div>
+      <select
+        className="form-control w-full sm:w-72"
+        aria-label="Choose a verified hostel"
+        value={selectedId}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">Select a verified stay...</option>
+        {hostels.map((h) => (
+          <option key={h.id} value={h.id}>
+            {h.name} ({h.city})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function FacilitiesPage() {
+  const [selectedHostelId, setSelectedHostelId] = useState("");
+  const catalogQuery = useQuery({
+    queryKey: ["facilities-catalog"],
+    queryFn: getFacilitiesCatalog,
+    staleTime: 60_000,
+  });
+  const hostelFacilitiesQuery = useQuery({
+    queryKey: ["hostel", "facilities", selectedHostelId],
+    queryFn: () => getHostelFacilities(selectedHostelId),
+    enabled: Boolean(selectedHostelId),
+  });
+
+  const selectedTitles = selectedHostelId
+    ? (hostelFacilitiesQuery.data?.results ?? []).map((f) => f.title)
+    : undefined;
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <FacilityGrid catalog={catalogQuery.data?.results} selectedTitles={selectedTitles} />
+      <HostelContextSelector selectedId={selectedHostelId} onChange={setSelectedHostelId} />
+      <div className="mt-10 rounded-lg bg-primary p-6 text-primary-foreground sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div>
+            <p className="text-sm font-semibold">Know what matters before you move in</p>
+            <h2 className="mt-1 text-2xl font-extrabold">Compare spaces with confidence.</h2>
+          </div>
+          <Button variant="secondary" asChild>
+            <Link to="/verified-listings">Explore verified stays</Link>
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function RoomCards({
+  rooms,
+  coverImage,
+  onBook,
+}: {
+  rooms: RoomListingSummaryDto[];
+  coverImage: string;
+  onBook: (room: RoomListingSummaryDto) => void;
+}) {
+  const [shareFilter, setShareFilter] = useState<number | "All">("All");
+  const sharingOptions = Array.from(new Set(rooms.map((r) => r.sharing))).sort((a, b) => a - b);
+  const visible = rooms.filter((room) => shareFilter === "All" || room.sharing === shareFilter);
+
+  return (
+    <section>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+            Monthly stays
+          </p>
+          <h2 className="mt-2 text-2xl font-extrabold">Rooms & sharing</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Choose the room size that works for you. Prices are shown per person, per month.
+          </p>
+        </div>
+        {sharingOptions.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={shareFilter === "All" ? "default" : "outline"}
+              onClick={() => setShareFilter("All")}
+            >
+              All rooms
+            </Button>
+            {sharingOptions.map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={shareFilter === option ? "default" : "outline"}
+                onClick={() => setShareFilter(option)}
+              >
+                {option === 2 ? "Twin sharing" : `${option} sharing`}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="mt-6 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          Room inventory has not been published for this property yet.
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {visible.map((room) => (
+            <article
+              key={room.id}
+              className="overflow-hidden rounded-lg border border-border bg-card"
+            >
+              <img
+                src={coverImage || "/images/sri-sadan-room.png"}
+                alt={`${room.title} hostel room`}
+                className="aspect-[1.55] w-full object-cover"
+              />
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold">{room.title}</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {room.sharing} beds · {room.available} available
+                    </p>
+                  </div>
+                  <span className="rounded-sm bg-accent px-2 py-1 text-xs font-bold text-accent-foreground">
+                    {room.available > 0 ? "Available" : "Full"}
+                  </span>
+                </div>
+                {room.features.length > 0 && (
+                  <ul className="mt-3 space-y-1">
+                    {room.features.map((feature) => (
+                      <li
+                        key={feature}
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
+                      >
+                        <Check className="size-3.5 text-primary" />
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-4 flex items-end justify-between gap-2 border-t border-border pt-3">
+                  <p>
+                    <strong className="text-lg font-extrabold text-primary">
+                      {room.max_rent && room.max_rent !== room.rent
+                        ? `${formatINR(room.rent)}–${formatINR(room.max_rent)}`
+                        : formatINR(room.rent)}
+                    </strong>
+                    <span className="block text-[0.68rem] text-muted-foreground">
+                      per person / month
+                    </span>
+                  </p>
+                  <Button size="sm" variant="secondary" onClick={() => onBook(room)}>
+                    Book now
+                  </Button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RoomsPage() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
+  const [selectedHostelId, setSelectedHostelId] = useState("");
+  const roomsQuery = useQuery({
+    queryKey: ["hostel", "rooms", selectedHostelId],
+    queryFn: () => getHostelRooms(selectedHostelId),
+    enabled: Boolean(selectedHostelId),
+  });
+  const detailQuery = useQuery({
+    queryKey: ["hostel", "detail", selectedHostelId],
+    queryFn: () => getHostelDetail(selectedHostelId),
+    enabled: Boolean(selectedHostelId),
+  });
+
+  const handleBookFromRooms = async (room: RoomListingSummaryDto) => {
+    if (!selectedHostelId) return;
+    if (!isAuthenticated || !user) {
+      toast("Please log in as a resident to submit a booking enquiry.");
+      void navigate({
+        to: "/login",
+        search: { redirect: `/hostels/${selectedHostelId}` } as never,
+      });
+      return;
+    }
+    if (user.role !== "resident") {
+      toast.error("Please sign in with a resident account to book.");
+      return;
+    }
+    try {
+      const res = await createBookingEnquiry({
+        hostel_id: selectedHostelId,
+        room_sharing: room.sharing,
+        room_type: room.title,
+      });
+      toast.success(`Enquiry ${res.reference} sent for ${res.room_type}.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <PageIntro
+        eyebrow="Rooms & sharing"
+        title="The right room, at a fair monthly price."
+        description="Choose a verified stay below to inspect live room sharing availability and monthly rents."
+      />
+      <HostelContextSelector selectedId={selectedHostelId} onChange={setSelectedHostelId} />
+      <div className="mt-8">
+        {!selectedHostelId ? (
+          <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center">
+            <p className="font-bold">Select a verified stay above to inspect its rooms</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Or browse all verified stays directly.
+            </p>
+            <Button variant="outline" className="mt-4" asChild>
+              <Link to="/verified-listings">Browse verified listings</Link>
+            </Button>
+          </div>
+        ) : roomsQuery.isLoading ? (
+          <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />
+        ) : (
+          <RoomCards
+            rooms={roomsQuery.data?.results ?? []}
+            coverImage={detailQuery.data?.cover_image || "/images/sri-sadan-room.png"}
+            onBook={(room) => void handleBookFromRooms(room)}
+          />
+        )}
+      </div>
+    </main>
+  );
+}
+
+function WeeklyMenu({
+  menu,
+  foodNote,
+  mealTimings,
+}: {
+  menu: FoodMenuDayDto[];
+  foodNote: string;
+  mealTimings: { morning: string; afternoon: string; night: string };
+}) {
+  const [meal, setMeal] = useState<"morning" | "afternoon" | "night">("morning");
+  const labels = { morning: "Morning", afternoon: "Afternoon", night: "Night" };
+
+  return (
+    <section>
+      <div className="grid gap-6 lg:grid-cols-[0.75fr_1.25fr] lg:items-stretch">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <img
+            src="/images/sri-sadan-meal.png"
+            alt="Fresh Indian thali meal"
+            className="aspect-[1.4] w-full object-cover"
+          />
+          <div className="p-5">
+            <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+              A taste of home
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold">Good food, every day.</h2>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              {foodNote ||
+                "A rotating homestyle menu with fresh, familiar meals served throughout the week."}
+            </p>
+            <p className="mt-3 text-xs font-semibold text-muted-foreground">
+              Timings · Morning {mealTimings.morning || "—"} · Afternoon{" "}
+              {mealTimings.afternoon || "—"} · Night {mealTimings.night || "—"}
+            </p>
+          </div>
+        </div>
+        <div className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+                Monday – Sunday
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold">Weekly menu</h2>
+            </div>
+            <div
+              className="flex gap-1 rounded-md bg-muted p-1"
+              role="tablist"
+              aria-label="Meal time"
+            >
+              {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={meal === key ? "default" : "ghost"}
+                  role="tab"
+                  aria-selected={meal === key}
+                  onClick={() => setMeal(key)}
+                >
+                  {labels[key]}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="dashboard-scrollbar mt-5 overflow-x-auto">
+            <table className="w-full min-w-[450px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase tracking-[0.08em] text-muted-foreground">
+                  <th className="py-3 pr-4">Day</th>
+                  <th className="py-3">{labels[meal]} meal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {menu.map((entry) => (
+                  <tr key={entry.day} className="border-b border-border last:border-0">
+                    <th className="py-4 pr-4 font-bold text-foreground">{entry.day}</th>
+                    <td className="py-4 leading-6 text-muted-foreground">
+                      {entry[meal] || "Not specified"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FoodPage() {
+  const [selectedHostelId, setSelectedHostelId] = useState("");
+  const menuQuery = useQuery({
+    queryKey: ["hostel", "food-menu", selectedHostelId],
+    queryFn: () => getHostelFoodMenu(selectedHostelId),
+    enabled: Boolean(selectedHostelId),
+  });
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <PageIntro
+        eyebrow="Food menu"
+        title="Fresh, homestyle meals through the week."
+        description="Select a verified stay to view its weekly menu and serving schedule."
+      />
+      <HostelContextSelector selectedId={selectedHostelId} onChange={setSelectedHostelId} />
+      <div className="mt-8">
+        {!selectedHostelId ? (
+          <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            Choose a verified stay above to inspect its weekly food menu.
+          </div>
+        ) : menuQuery.isLoading ? (
+          <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />
+        ) : menuQuery.data ? (
+          <WeeklyMenu
+            menu={menuQuery.data.menu}
+            foodNote={menuQuery.data.food_note}
+            mealTimings={menuQuery.data.meal_timings}
+          />
+        ) : null}
+      </div>
+    </main>
+  );
+}
+
+function GalleryGrid({
+  photos,
+  onSelect,
+}: {
+  photos: HostelPhotoDto[];
+  onSelect: (image: string) => void;
+}) {
+  const [category, setCategory] = useState("All");
+  const visible = photos.filter((item) => category === "All" || item.category === category);
+
+  return (
+    <section>
+      <div className="flex flex-wrap gap-2">
+        {GALLERY_CATEGORIES.map((item) => (
+          <Button
+            key={item}
+            size="sm"
+            variant={category === item ? "default" : "outline"}
+            onClick={() => setCategory(item)}
+          >
+            {item}
+          </Button>
+        ))}
+      </div>
+      {visible.length === 0 ? (
+        <div className="mt-5 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          No photos uploaded in this category yet.
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((item) => (
+            <Button
+              key={item.id}
+              type="button"
+              variant="ghost"
+              className="group relative h-auto w-full overflow-hidden rounded-lg border border-border bg-card p-0 text-left"
+              onClick={() => onSelect(item.image)}
+              aria-label={`Open photo: ${item.title}`}
+            >
+              <img
+                src={item.image}
+                alt={item.title}
+                className="aspect-[1.35] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              />
+              <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-primary/85 px-4 py-3 text-sm font-semibold text-primary-foreground">
+                <span>{item.title}</span>
+                <ImageIcon className="size-4 shrink-0" />
+              </span>
+            </Button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Lightbox({ image, onClose }: { image: string; onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-primary/80 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Larger property photo"
+    >
+      <div className="relative w-full max-w-5xl rounded-lg border border-border bg-card p-2 shadow-soft">
+        <Button
+          variant="outline"
+          size="icon"
+          className="absolute right-4 top-4 z-10"
+          aria-label="Close photo"
+          onClick={onClose}
+        >
+          <X />
+        </Button>
+        <img
+          src={image}
+          alt="Expanded SRI SADAN property"
+          className="max-h-[82vh] w-full rounded-md object-contain"
+        />
+      </div>
+    </div>
+  );
+}
+
+function PhotosPage() {
+  const [selectedHostelId, setSelectedHostelId] = useState("");
+  const [lightbox, setLightbox] = useState<string | null>(null);
+
+  const photosQuery = useQuery({
+    queryKey: ["hostel", "photos", selectedHostelId],
+    queryFn: () => getHostelPhotos(selectedHostelId),
+    enabled: Boolean(selectedHostelId),
+  });
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <PageIntro
+        eyebrow="Photos"
+        title="Take a closer look around."
+        description="Select a verified stay to browse its uploaded buildings, bedrooms, dining spaces, and balconies."
+      />
+      <HostelContextSelector selectedId={selectedHostelId} onChange={setSelectedHostelId} />
+      <div className="mt-8">
+        {!selectedHostelId ? (
+          <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            Choose a verified stay above to browse its photo gallery.
+          </div>
+        ) : photosQuery.isLoading ? (
+          <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />
+        ) : (
+          <GalleryGrid photos={photosQuery.data?.results ?? []} onSelect={setLightbox} />
+        )}
+      </div>
+      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
+    </main>
+  );
+}
+
+function ReviewList({
+  hostelId,
+  reviews,
+  averageRating,
+  reviewCount,
+  canSubmitReview,
+}: {
+  hostelId: string;
+  reviews: ReviewDto[];
+  averageRating: number;
+  reviewCount: number;
+  canSubmitReview: boolean;
+}) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting || comment.trim().length < 8) return;
+    setSubmitting(true);
+    try {
+      await postHostelReview(hostelId, { rating, comment: comment.trim() });
+      setComment("");
+      toast.success("Thank you! Your review has been submitted for moderation.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "Could not submit your review."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+            Resident voices
+          </p>
+          <h2 className="mt-2 text-2xl font-extrabold">Reviews from residents</h2>
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-sm bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+          <Star className="size-4 fill-current text-brand-gold" />
+          {reviewCount > 0
+            ? `${averageRating.toFixed(1)} average rating (${reviewCount})`
+            : "No reviews yet"}
+        </div>
+      </div>
+
+      {reviews.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          No reviews yet. Published resident reviews will appear here.
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-3">
+          {reviews.map((review) => (
+            <article key={review.id} className="rounded-lg border border-border bg-card p-5">
+              <div
+                className="flex items-center gap-1 text-brand-gold"
+                aria-label={`${review.rating} out of 5 stars`}
+              >
+                {Array.from({ length: review.rating }, (_, index) => (
+                  <Star key={index} className="size-4 fill-current" />
+                ))}
+              </div>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">“{review.comment}”</p>
+              <p className="mt-4 text-sm font-bold">
+                {review.resident_name}
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  · {formatDisplayDate(review.created_at)}
+                </span>
+              </p>
+              {review.owner_reply && (
+                <div className="mt-3 rounded-md bg-page-tint p-3 text-xs text-muted-foreground">
+                  <strong className="text-foreground">Owner reply:</strong> {review.owner_reply}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {canSubmitReview && (
+        <form
+          className="rounded-lg border border-border bg-card p-5"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
+          <h3 className="text-base font-bold">Share your experience</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Residents with a confirmed booking enquiry at this hostel may submit a review for
+            moderation.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[160px_1fr]">
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Rating
+              <select
+                className="form-control"
+                value={rating}
+                onChange={(e) => setRating(Number(e.target.value))}
+              >
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n} star{n > 1 ? "s" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Your review
+              <Textarea
+                required
+                minLength={8}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Share helpful details about rooms, meals, and cleanliness"
+              />
+            </label>
+          </div>
+          <Button type="submit" variant="secondary" className="mt-4" disabled={submitting}>
+            {submitting ? "Submitting..." : "Submit review"}
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function ContactPage() {
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    setError("");
+    setSent(false);
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setSubmitting(true);
+    try {
+      await submitContactInquiry({
+        name: String(data.get("name") ?? "").trim(),
+        email: String(data.get("email") ?? "").trim(),
+        phone: String(data.get("phone") ?? "").trim(),
+        kind: String(data.get("kind") ?? "General enquiry"),
+        message: String(data.get("message") ?? "").trim(),
+      });
+      setSent(true);
+      form.reset();
+      toast.success("Your message has been sent to the SRI SADAN team.");
+    } catch (err) {
+      setError(formatApiErrorMessage(err, "Could not send your message."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto grid max-w-7xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-14">
+      <div>
+        <PageIntro
+          eyebrow="We're here to help"
+          title="Get in touch with us."
+          description="Tell us what you need help with and the SRI SADAN team will get back to you."
+        />
+        <div className="mt-8 space-y-4">
+          <div className="flex gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-primary">
+              <HeartHandshake className="size-5" />
+            </span>
+            <div>
+              <p className="font-bold">Resident support</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Questions about a stay or booking? We're happy to help.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-primary">
+              <Clock3 className="size-5" />
+            </span>
+            <div>
+              <p className="font-bold">Response time</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Our team usually responds within one working day.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form
+        className="space-y-4 rounded-lg border border-border bg-card p-5 shadow-soft sm:p-7"
+        onSubmit={(event) => void handleSubmit(event)}
+      >
+        {sent && (
+          <div
+            role="status"
+            className="rounded-md bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground"
+          >
+            Thanks for reaching out. Your enquiry has been received by the SRI SADAN team.
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm font-semibold text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-sm font-semibold">
+            Full name
+            <Input name="name" required placeholder="Your name" autoComplete="name" />
+          </label>
+          <label className="grid gap-1.5 text-sm font-semibold">
+            Email address
+            <Input
+              name="email"
+              type="email"
+              required
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
+          </label>
+        </div>
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Phone number
+          <Input
+            name="phone"
+            type="tel"
+            required
+            placeholder="+91 98765 43210"
+            autoComplete="tel"
+          />
+        </label>
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Inquiry type
+          <select name="kind" className="form-control">
+            <option>General enquiry</option>
+            <option>Booking support</option>
+            <option>Property listing</option>
+            <option>Feedback</option>
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Message
+          <Textarea
+            name="message"
+            required
+            minLength={8}
+            placeholder="How can we help?"
+            className="min-h-32"
+          />
+        </label>
+        <Button
+          type="submit"
+          variant="secondary"
+          className="w-full sm:w-auto"
+          disabled={submitting}
+        >
+          {submitting ? "Sending..." : "Send message"}
+        </Button>
+      </form>
+    </main>
+  );
+}
+
+function ListHostelPage() {
+  const navigate = useNavigate();
+  const { user, authReady, isAuthenticated, refreshUser } = useAuth();
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const citiesQuery = useQuery({
+    queryKey: ["hostel-cities"],
+    queryFn: getHostelCities,
+    staleTime: 60_000,
+  });
+
+  const knownCities = Array.from(
+    new Set([
+      "Bengaluru",
+      "Hyderabad",
+      "Pune",
+      "Chennai",
+      "Delhi",
+      "Mumbai",
+      ...(citiesQuery.data?.cities ?? []),
+    ]),
+  );
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    setError("");
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    setSubmitting(true);
+    try {
+      await applyHostelListing({
+        owner_contact_name: String(data.get("owner") ?? "").trim(),
+        contact_phone: String(data.get("phone") ?? "").trim(),
+        name: String(data.get("hostel") ?? "").trim(),
+        city: String(data.get("city") ?? "").trim(),
+        locality: String(data.get("area") ?? "").trim(),
+        accommodation_type: String(data.get("type") ?? "Co-Living") as AccommodationType,
+        starting_monthly_rent: String(data.get("rent") ?? "0"),
+        address: String(data.get("address") ?? "").trim(),
+      });
+      await refreshUser();
+      setSubmitted(true);
+      form.reset();
+      toast.success("Hostel submitted for physical verification.");
+      void navigate({ to: "/owner/dashboard" });
+    } catch (err) {
+      setError(formatApiErrorMessage(err, "Could not submit your hostel listing."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto grid max-w-7xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:px-8 lg:py-14">
+      <div>
+        <PageIntro
+          eyebrow="For property owners"
+          title="List your hostel with us."
+          description="Introduce your property to residents looking for a safe, comfortable, and dependable place to live."
+        />
+        <div className="mt-7 rounded-lg border border-border bg-page-tint p-5">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div>
+              <h2 className="font-bold">Every listing is verified</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Our team physically verifies properties before they are published. You can prepare
+                rooms, meals, and photos in your owner workspace while verification is pending.
+              </p>
+            </div>
+          </div>
+        </div>
+        <p className="mt-6 text-sm text-muted-foreground">
+          Already listed?{" "}
+          <Link to="/owner/dashboard" className="font-bold text-primary">
+            Open your owner dashboard
+          </Link>
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-border bg-card p-5 shadow-soft sm:p-7">
+        {!authReady ? (
+          <p className="text-sm text-muted-foreground">Checking your session...</p>
+        ) : !isAuthenticated ? (
+          <div className="space-y-4">
+            <h2 className="text-xl font-extrabold">Sign in as a property owner</h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              Please create an owner account or log in so your hostel submission is securely
+              connected to your owner workspace.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="secondary" asChild>
+                <Link to="/login" search={{ redirect: "/list-your-hostel" } as never}>
+                  Log in as owner
+                </Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/register">Register owner account</Link>
+              </Button>
+            </div>
+          </div>
+        ) : user?.role !== "owner" ? (
+          <div className="space-y-3">
+            <h2 className="text-xl font-extrabold">Owner account required</h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              You are currently signed in as a resident ({user?.email}). Please sign in with a
+              property owner account to submit a hostel listing.
+            </p>
+          </div>
+        ) : user.has_hostel ? (
+          <div className="space-y-4">
+            <h2 className="text-xl font-extrabold">Your hostel workspace is active</h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              Your property has already been submitted. Manage rooms, photos, and verification
+              status from your owner dashboard.
+            </p>
+            <Button variant="secondary" asChild>
+              <Link to="/owner/dashboard">Open owner dashboard</Link>
+            </Button>
+          </div>
+        ) : (
+          <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+            {submitted && (
+              <div
+                role="status"
+                className="rounded-md bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground"
+              >
+                Thank you. Your listing is awaiting physical verification.
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="text-sm font-semibold text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Owner name
+                <Input
+                  name="owner"
+                  required
+                  defaultValue={user.full_name}
+                  placeholder="Full name"
+                  autoComplete="name"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Contact number
+                <Input
+                  name="phone"
+                  required
+                  type="tel"
+                  defaultValue={user.phone}
+                  pattern="[0-9\+ \(\)\-]{8,18}"
+                  placeholder="+91 98765 43210"
+                  autoComplete="tel"
+                />
+              </label>
+            </div>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Hostel name
+              <Input name="hostel" required placeholder="Your property name" />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                City
+                <Input
+                  name="city"
+                  list="sri-sadan-cities"
+                  required
+                  placeholder="e.g. Bengaluru, Hyderabad"
+                />
+                <datalist id="sri-sadan-cities">
+                  {knownCities.map((city) => (
+                    <option key={city} value={city} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Area / locality
+                <Input name="area" required placeholder="Neighbourhood" />
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Accommodation type
+                <select name="type" className="form-control" defaultValue="Co-Living">
+                  {ACCOMMODATION_TYPES.map((type) => (
+                    <option key={type}>{type}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Starting monthly rent
+                <Input name="rent" type="number" min="1" required placeholder="₹ 10,000" />
+              </label>
+            </div>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Complete address
+              <Textarea
+                name="address"
+                required
+                minLength={10}
+                placeholder="Building, street, area, city and pincode"
+              />
+            </label>
+            <Button type="submit" variant="secondary" className="w-full" disabled={submitting}>
+              {submitting ? "Submitting..." : "Submit hostel listing"}
+            </Button>
+          </form>
+        )}
+      </div>
+    </main>
+  );
+}

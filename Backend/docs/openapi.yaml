@@ -1,0 +1,2760 @@
+openapi: 3.0.3
+info:
+  title: SRI SADAN – Stays & Living API
+  version: 1.0.0
+  description: REST API for SRI SADAN verified hostel discovery, booking enquiries,
+    and owner operations.
+paths:
+  /api/v1/auth/csrf/:
+    get:
+      operationId: api_v1_auth_csrf_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/email-verification/send/:
+    post:
+      operationId: api_v1_auth_email_verification_send_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationSend'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationSend'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationSend'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/email-verification/verify/:
+    post:
+      operationId: api_v1_auth_email_verification_verify_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationVerify'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationVerify'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationVerify'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/forgot-password/:
+    post:
+      operationId: api_v1_auth_forgot_password_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPassword'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ForgotPassword'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ForgotPassword'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: api_v1_auth_login_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: api_v1_auth_logout_create
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/me/:
+    get:
+      operationId: api_v1_auth_me_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: api_v1_auth_refresh_create
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/register/:
+    post:
+      operationId: api_v1_auth_register_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Register'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/reset-password/:
+    post:
+      operationId: api_v1_auth_reset_password_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPassword'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResetPassword'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResetPassword'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/verify-otp/:
+    post:
+      operationId: api_v1_auth_verify_otp_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyOTP'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyOTP'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyOTP'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/bookings/:
+    post:
+      operationId: api_v1_bookings_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BookingCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BookingCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+  /api/v1/bookings/my/:
+    get:
+      operationId: api_v1_bookings_my_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBookingList'
+          description: ''
+  /api/v1/bookings/my/{id}/:
+    get:
+      operationId: api_v1_bookings_my_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+  /api/v1/contact/:
+    post:
+      operationId: api_v1_contact_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInquiryCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ContactInquiryCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ContactInquiryCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/favorites/:
+    get:
+      operationId: api_v1_favorites_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_favorites_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FavoriteCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FavoriteCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/favorites/{hostel_id}/:
+    delete:
+      operationId: api_v1_favorites_destroy
+      parameters:
+      - in: path
+        name: hostel_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/health/:
+    get:
+      operationId: api_v1_health_retrieve
+      description: Liveness probe.
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/hostels/:
+    get:
+      operationId: api_v1_hostels_list
+      parameters:
+      - in: query
+        name: accommodation
+        schema:
+          type: string
+          enum:
+          - Boys
+          - Co-Living
+          - Girls
+        description: |-
+          * `Boys` - Boys
+          * `Girls` - Girls
+          * `Co-Living` - Co-Living
+      - in: query
+        name: city
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedHostelSummaryList'
+          description: ''
+  /api/v1/hostels/{id}/:
+    get:
+      operationId: api_v1_hostels_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostelDetail'
+          description: ''
+  /api/v1/hostels/{id}/facilities/:
+    get:
+      operationId: api_v1_hostels_facilities_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Facility'
+          description: ''
+  /api/v1/hostels/{id}/food-menu/:
+    get:
+      operationId: api_v1_hostels_food_menu_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/hostels/{id}/photos/:
+    get:
+      operationId: api_v1_hostels_photos_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HostelPhoto'
+          description: ''
+  /api/v1/hostels/{id}/reviews/:
+    get:
+      operationId: api_v1_hostels_reviews_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPublicReviewList'
+          description: ''
+    post:
+      operationId: api_v1_hostels_reviews_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicReview'
+          description: ''
+  /api/v1/hostels/{id}/rooms/:
+    get:
+      operationId: api_v1_hostels_rooms_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/hostels/apply/:
+    post:
+      operationId: api_v1_hostels_apply_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HostelApply'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HostelApply'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HostelApply'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerHostelProfile'
+          description: ''
+  /api/v1/hostels/cities/:
+    get:
+      operationId: api_v1_hostels_cities_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/hostels/facilities-catalog/:
+    get:
+      operationId: api_v1_hostels_facilities_catalog_list
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Facility'
+          description: ''
+  /api/v1/hostels/featured/:
+    get:
+      operationId: api_v1_hostels_featured_list
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HostelSummary'
+          description: ''
+  /api/v1/hostels/media/{file_path}:
+    get:
+      operationId: api_v1_hostels_media_retrieve
+      description: Serve hostel media files only when approved or authorized for owner/admin.
+      parameters:
+      - in: path
+        name: file_path
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/owner/bookings/:
+    get:
+      operationId: api_v1_owner_bookings_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBookingList'
+          description: ''
+  /api/v1/owner/bookings/{id}/status/:
+    patch:
+      operationId: api_v1_owner_bookings_status_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerBookingStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerBookingStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerBookingStatus'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+          description: ''
+  /api/v1/owner/dashboard/:
+    get:
+      operationId: api_v1_owner_dashboard_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/facilities/:
+    get:
+      operationId: api_v1_owner_facilities_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_owner_facilities_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerFacilitiesUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OwnerFacilitiesUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OwnerFacilitiesUpdate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/floors/:
+    get:
+      operationId: owner_floors_list
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Floor'
+          description: ''
+    post:
+      operationId: api_v1_owner_floors_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Floor'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Floor'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Floor'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Floor'
+          description: ''
+  /api/v1/owner/floors/{id}/:
+    get:
+      operationId: owner_floors_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Floor'
+          description: ''
+    patch:
+      operationId: api_v1_owner_floors_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFloor'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFloor'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFloor'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Floor'
+          description: ''
+    delete:
+      operationId: api_v1_owner_floors_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/owner/food-menu/:
+    get:
+      operationId: api_v1_owner_food_menu_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: api_v1_owner_food_menu_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerFoodMenuUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OwnerFoodMenuUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OwnerFoodMenuUpdate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/photos/:
+    get:
+      operationId: api_v1_owner_photos_list
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HostelPhoto'
+          description: ''
+    post:
+      operationId: api_v1_owner_photos_create
+      tags:
+      - api
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HostelPhotoUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HostelPhotoUpload'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HostelPhoto'
+          description: ''
+  /api/v1/owner/photos/{id}/:
+    delete:
+      operationId: api_v1_owner_photos_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/owner/preview/:
+    get:
+      operationId: api_v1_owner_preview_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/profile/:
+    get:
+      operationId: api_v1_owner_profile_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerHostelProfile'
+          description: ''
+    patch:
+      operationId: api_v1_owner_profile_partial_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerHostelProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerHostelProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerHostelProfile'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerHostelProfile'
+          description: ''
+  /api/v1/owner/profile/cover-image/:
+    post:
+      operationId: api_v1_owner_profile_cover_image_create
+      tags:
+      - api
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CoverImageUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CoverImageUpload'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerHostelProfile'
+          description: ''
+  /api/v1/owner/reports/:
+    get:
+      operationId: api_v1_owner_reports_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/reports/export/:
+    get:
+      operationId: api_v1_owner_reports_export_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+          description: ''
+  /api/v1/owner/reviews/:
+    get:
+      operationId: api_v1_owner_reviews_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPublicReviewList'
+          description: ''
+  /api/v1/owner/reviews/{id}/reply/:
+    patch:
+      operationId: api_v1_owner_reviews_reply_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerReviewReply'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerReviewReply'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOwnerReviewReply'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicReview'
+          description: ''
+  /api/v1/owner/rooms/:
+    get:
+      operationId: owner_rooms_list
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Room'
+          description: ''
+    post:
+      operationId: api_v1_owner_rooms_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Room'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Room'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Room'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+  /api/v1/owner/rooms/{id}/:
+    get:
+      operationId: owner_rooms_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+    patch:
+      operationId: api_v1_owner_rooms_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRoom'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRoom'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRoom'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+    delete:
+      operationId: api_v1_owner_rooms_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/owner/rooms/{id}/occupancy/:
+    patch:
+      operationId: api_v1_owner_rooms_occupancy_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomOccupancyUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomOccupancyUpdate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRoomOccupancyUpdate'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Room'
+          description: ''
+  /api/v1/owner/settings/:
+    get:
+      operationId: api_v1_owner_settings_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: api_v1_owner_settings_partial_update
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/owner/updates/:
+    get:
+      operationId: api_v1_owner_updates_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: api_v1_owner_updates_create
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyUpdateCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WeeklyUpdateCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WeeklyUpdateCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyUpdate'
+          description: ''
+  /api/v1/ready/:
+    get:
+      operationId: api_v1_ready_retrieve
+      description: Readiness probe checking PostgreSQL connectivity.
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AccommodationTypeEnum:
+      enum:
+      - Boys
+      - Girls
+      - Co-Living
+      type: string
+      description: |-
+        * `Boys` - Boys
+        * `Girls` - Girls
+        * `Co-Living` - Co-Living
+    Booking:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        guest_name:
+          type: string
+          readOnly: true
+        hostel_id:
+          type: string
+          format: uuid
+          readOnly: true
+        hostel_name:
+          type: string
+          readOnly: true
+        hostel_city:
+          type: string
+          readOnly: true
+        room_sharing:
+          type: integer
+          readOnly: true
+          nullable: true
+        room_type:
+          type: string
+          readOnly: true
+        notes:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BookingStatusEnum'
+          readOnly: true
+        status_updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - guest_name
+      - hostel_city
+      - hostel_id
+      - hostel_name
+      - id
+      - notes
+      - reference
+      - room_sharing
+      - room_type
+      - status
+      - status_updated_at
+      - updated_at
+    BookingCreate:
+      type: object
+      properties:
+        hostel_id:
+          type: string
+          format: uuid
+        room_sharing:
+          type: integer
+          maximum: 20
+          minimum: 1
+          nullable: true
+        room_type:
+          type: string
+          maxLength: 80
+        notes:
+          type: string
+          maxLength: 500
+      required:
+      - hostel_id
+    BookingStatusEnum:
+      enum:
+      - pending
+      - confirmed
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `confirmed` - Confirmed
+        * `cancelled` - Cancelled
+    CategoryEnum:
+      enum:
+      - Hostel Building
+      - Rooms
+      - Hall
+      - Balcony
+      - Dining Area
+      - Others
+      type: string
+      description: |-
+        * `Hostel Building` - Hostel Building
+        * `Rooms` - Rooms
+        * `Hall` - Hall
+        * `Balcony` - Balcony
+        * `Dining Area` - Dining Area
+        * `Others` - Others
+    ContactInquiryCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 150
+          minLength: 2
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          maxLength: 25
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        message:
+          type: string
+          maxLength: 2000
+          minLength: 8
+      required:
+      - email
+      - kind
+      - message
+      - name
+      - phone
+    CoverImageUpload:
+      type: object
+      properties:
+        cover_image:
+          type: string
+          format: uri
+      required:
+      - cover_image
+    EmailVerificationSend:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+      - email
+    EmailVerificationVerify:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        otp:
+          type: string
+          pattern: ^\d{6}$
+      required:
+      - email
+      - otp
+    Facility:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        icon:
+          type: string
+          readOnly: true
+        display_order:
+          type: integer
+          readOnly: true
+      required:
+      - description
+      - display_order
+      - icon
+      - id
+      - slug
+      - title
+    FavoriteCreate:
+      type: object
+      properties:
+        hostel_id:
+          type: string
+          format: uuid
+      required:
+      - hostel_id
+    Floor:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        label:
+          type: string
+          maxLength: 50
+        room_count:
+          type: integer
+          readOnly: true
+      required:
+      - id
+      - number
+      - room_count
+    FoodMenuDayInput:
+      type: object
+      properties:
+        day_of_week:
+          type: integer
+          maximum: 6
+          minimum: 0
+        morning:
+          type: string
+          maxLength: 255
+        afternoon:
+          type: string
+          maxLength: 255
+        night:
+          type: string
+          maxLength: 255
+      required:
+      - afternoon
+      - day_of_week
+      - morning
+      - night
+    ForgotPassword:
+      type: object
+      properties:
+        identity:
+          type: string
+          maxLength: 150
+      required:
+      - identity
+    HostelApply:
+      type: object
+      properties:
+        owner_contact_name:
+          type: string
+          maxLength: 150
+        contact_phone:
+          type: string
+          maxLength: 25
+        name:
+          type: string
+          maxLength: 200
+        city:
+          type: string
+          maxLength: 100
+        locality:
+          type: string
+          maxLength: 150
+        accommodation_type:
+          $ref: '#/components/schemas/AccommodationTypeEnum'
+        starting_monthly_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        address:
+          type: string
+          maxLength: 1000
+          minLength: 10
+      required:
+      - accommodation_type
+      - address
+      - city
+      - contact_phone
+      - locality
+      - name
+      - owner_contact_name
+      - starting_monthly_rent
+    HostelDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+        locality:
+          type: string
+          readOnly: true
+        accommodation_type:
+          allOf:
+          - $ref: '#/components/schemas/AccommodationTypeEnum'
+          readOnly: true
+        rating:
+          type: number
+          format: double
+          readOnly: true
+        review_count:
+          type: integer
+          readOnly: true
+        monthly_rent:
+          type: string
+          readOnly: true
+        rooms_count:
+          type: integer
+          readOnly: true
+        floors_count:
+          type: integer
+          readOnly: true
+        total_beds:
+          type: integer
+          readOnly: true
+        available_beds:
+          type: integer
+          readOnly: true
+        has_lift:
+          type: boolean
+          readOnly: true
+        cover_image:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        facilities:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        address:
+          type: string
+        state:
+          type: string
+          maxLength: 100
+        district:
+          type: string
+          maxLength: 100
+        pincode:
+          type: string
+          maxLength: 12
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatusEnum'
+        food_note:
+          type: string
+        meal_timings: {}
+        facility_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Facility'
+          readOnly: true
+      required:
+      - accommodation_type
+      - address
+      - available_beds
+      - city
+      - cover_image
+      - description
+      - facilities
+      - facility_items
+      - floors_count
+      - has_lift
+      - id
+      - locality
+      - monthly_rent
+      - name
+      - rating
+      - review_count
+      - rooms_count
+      - slug
+      - total_beds
+    HostelPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        image:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - created_at
+      - id
+      - image
+      - title
+    HostelPhotoUpload:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 150
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        image:
+          type: string
+          format: uri
+      required:
+      - category
+      - image
+      - title
+    HostelSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+        locality:
+          type: string
+          readOnly: true
+        accommodation_type:
+          allOf:
+          - $ref: '#/components/schemas/AccommodationTypeEnum'
+          readOnly: true
+        rating:
+          type: number
+          format: double
+          readOnly: true
+        review_count:
+          type: integer
+          readOnly: true
+        monthly_rent:
+          type: string
+          readOnly: true
+        rooms_count:
+          type: integer
+          readOnly: true
+        floors_count:
+          type: integer
+          readOnly: true
+        total_beds:
+          type: integer
+          readOnly: true
+        available_beds:
+          type: integer
+          readOnly: true
+        has_lift:
+          type: boolean
+          readOnly: true
+        cover_image:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        facilities:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - accommodation_type
+      - available_beds
+      - city
+      - cover_image
+      - description
+      - facilities
+      - floors_count
+      - has_lift
+      - id
+      - locality
+      - monthly_rent
+      - name
+      - rating
+      - review_count
+      - rooms_count
+      - slug
+      - total_beds
+    KindEnum:
+      enum:
+      - General enquiry
+      - Booking support
+      - Property listing
+      - Feedback
+      type: string
+      description: |-
+        * `General enquiry` - General enquiry
+        * `Booking support` - Booking support
+        * `Property listing` - Property listing
+        * `Feedback` - Feedback
+    Login:
+      type: object
+      properties:
+        identity:
+          type: string
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+        role:
+          $ref: '#/components/schemas/PublicRoleEnum'
+        remember:
+          type: boolean
+          default: true
+      required:
+      - identity
+      - password
+      - role
+    MealTimings:
+      type: object
+      properties:
+        morning:
+          type: string
+          maxLength: 60
+        afternoon:
+          type: string
+          maxLength: 60
+        night:
+          type: string
+          maxLength: 60
+      required:
+      - afternoon
+      - morning
+      - night
+    OwnerBookingStatusStatusEnum:
+      enum:
+      - confirmed
+      - cancelled
+      type: string
+      description: |-
+        * `confirmed` - confirmed
+        * `cancelled` - cancelled
+    OwnerFacilitiesUpdate:
+      type: object
+      properties:
+        facility_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - facility_ids
+    OwnerFoodMenuUpdate:
+      type: object
+      properties:
+        food_note:
+          type: string
+          maxLength: 1000
+        meal_timings:
+          $ref: '#/components/schemas/MealTimings'
+        menu:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodMenuDayInput'
+      required:
+      - food_note
+      - meal_timings
+      - menu
+    OwnerHostelProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 200
+        owner_contact_name:
+          type: string
+          maxLength: 150
+        contact_phone:
+          type: string
+          maxLength: 20
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+        address:
+          type: string
+        description:
+          type: string
+        city:
+          type: string
+          maxLength: 100
+        locality:
+          type: string
+          maxLength: 150
+        state:
+          type: string
+          maxLength: 100
+        district:
+          type: string
+          maxLength: 100
+        pincode:
+          type: string
+          maxLength: 12
+        accommodation_type:
+          $ref: '#/components/schemas/AccommodationTypeEnum'
+        starting_monthly_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        effective_monthly_rent:
+          type: string
+          readOnly: true
+        has_lift:
+          type: boolean
+        cover_image:
+          type: string
+          readOnly: true
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        floors_count:
+          type: integer
+          readOnly: true
+        rooms_count:
+          type: integer
+          readOnly: true
+        total_beds:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - address
+      - city
+      - contact_phone
+      - cover_image
+      - effective_monthly_rent
+      - floors_count
+      - id
+      - is_active
+      - locality
+      - name
+      - owner_contact_name
+      - rejection_reason
+      - rooms_count
+      - slug
+      - starting_monthly_rent
+      - total_beds
+      - updated_at
+      - verification_status
+      - verified_at
+    PaginatedBookingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+    PaginatedHostelSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostelSummary'
+    PaginatedPublicReviewList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicReview'
+    PatchedFloor:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: integer
+          maximum: 32767
+          minimum: 1
+        label:
+          type: string
+          maxLength: 50
+        room_count:
+          type: integer
+          readOnly: true
+    PatchedOwnerBookingStatus:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/OwnerBookingStatusStatusEnum'
+    PatchedOwnerHostelProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 200
+        owner_contact_name:
+          type: string
+          maxLength: 150
+        contact_phone:
+          type: string
+          maxLength: 20
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+        address:
+          type: string
+        description:
+          type: string
+        city:
+          type: string
+          maxLength: 100
+        locality:
+          type: string
+          maxLength: 150
+        state:
+          type: string
+          maxLength: 100
+        district:
+          type: string
+          maxLength: 100
+        pincode:
+          type: string
+          maxLength: 12
+        accommodation_type:
+          $ref: '#/components/schemas/AccommodationTypeEnum'
+        starting_monthly_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        effective_monthly_rent:
+          type: string
+          readOnly: true
+        has_lift:
+          type: boolean
+        cover_image:
+          type: string
+          readOnly: true
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        verified_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        floors_count:
+          type: integer
+          readOnly: true
+        rooms_count:
+          type: integer
+          readOnly: true
+        total_beds:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedOwnerReviewReply:
+      type: object
+      properties:
+        owner_reply:
+          type: string
+          maxLength: 1000
+          minLength: 2
+    PatchedRoom:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        floor_id:
+          type: string
+          format: uuid
+        floor_number:
+          type: integer
+          readOnly: true
+        room_number:
+          type: string
+          maxLength: 20
+        sharing:
+          type: integer
+          maximum: 20
+          minimum: 1
+        total_beds:
+          type: integer
+          maximum: 20
+          minimum: 1
+        filled_beds:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        available_beds:
+          type: integer
+          readOnly: true
+        monthly_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        features: {}
+        image:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedRoomOccupancyUpdate:
+      type: object
+      properties:
+        delta:
+          type: integer
+          maximum: 20
+          minimum: -20
+        filled_beds:
+          type: integer
+          maximum: 20
+          minimum: 0
+    PublicReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        resident_name:
+          type: string
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+        comment:
+          type: string
+          readOnly: true
+        owner_reply:
+          type: string
+          readOnly: true
+        owner_replied_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PublicReviewStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - comment
+      - created_at
+      - id
+      - owner_replied_at
+      - owner_reply
+      - rating
+      - resident_name
+      - status
+    PublicReviewStatusEnum:
+      enum:
+      - pending
+      - published
+      - hidden
+      type: string
+      description: |-
+        * `pending` - Pending moderation
+        * `published` - Published
+        * `hidden` - Hidden
+    PublicRoleEnum:
+      enum:
+      - resident
+      - owner
+      type: string
+      description: |-
+        * `resident` - Resident
+        * `owner` - Owner
+    Register:
+      type: object
+      properties:
+        full_name:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          maxLength: 25
+        role:
+          $ref: '#/components/schemas/PublicRoleEnum'
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        confirmation:
+          type: string
+          writeOnly: true
+          minLength: 8
+        terms_accepted:
+          type: boolean
+      required:
+      - confirmation
+      - email
+      - full_name
+      - password
+      - phone
+      - role
+      - terms_accepted
+    ResetPassword:
+      type: object
+      properties:
+        reset_token:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        confirmation:
+          type: string
+          writeOnly: true
+          minLength: 8
+      required:
+      - confirmation
+      - password
+      - reset_token
+    ReviewCreate:
+      type: object
+      properties:
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+        comment:
+          type: string
+          maxLength: 1500
+          minLength: 8
+      required:
+      - comment
+      - rating
+    Room:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        floor_id:
+          type: string
+          format: uuid
+        floor_number:
+          type: integer
+          readOnly: true
+        room_number:
+          type: string
+          maxLength: 20
+        sharing:
+          type: integer
+          maximum: 20
+          minimum: 1
+        total_beds:
+          type: integer
+          maximum: 20
+          minimum: 1
+        filled_beds:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        available_beds:
+          type: integer
+          readOnly: true
+        monthly_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        features: {}
+        image:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - available_beds
+      - created_at
+      - floor_id
+      - floor_number
+      - id
+      - image
+      - monthly_rent
+      - room_number
+      - sharing
+      - total_beds
+      - updated_at
+    UserPublic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        full_name:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/UserRoleEnum'
+          readOnly: true
+        is_email_verified:
+          type: boolean
+          readOnly: true
+        notifications_enabled:
+          type: boolean
+          readOnly: true
+        has_hostel:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - full_name
+      - has_hostel
+      - id
+      - is_email_verified
+      - notifications_enabled
+      - phone
+      - role
+    UserRoleEnum:
+      enum:
+      - resident
+      - owner
+      - admin
+      type: string
+      description: |-
+        * `resident` - Resident
+        * `owner` - Owner
+        * `admin` - Platform Administrator
+    VerificationStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - suspended
+      type: string
+      description: |-
+        * `pending` - Pending verification
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `suspended` - Suspended
+    VerifyOTP:
+      type: object
+      properties:
+        identity:
+          type: string
+          maxLength: 150
+        otp:
+          type: string
+          pattern: ^\d{6}$
+      required:
+      - identity
+      - otp
+    WeeklyUpdate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        message:
+          type: string
+          readOnly: true
+        author_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author_name
+      - created_at
+      - id
+      - message
+    WeeklyUpdateCreate:
+      type: object
+      properties:
+        message:
+          type: string
+          maxLength: 240
+          minLength: 5
+      required:
+      - message
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

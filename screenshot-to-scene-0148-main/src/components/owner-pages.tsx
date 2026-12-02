@@ -1,0 +1,2291 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  ArrowDownToLine,
+  BedDouble,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  LogOut,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { OwnerShell } from "@/components/owner-shell";
+import { ApiClientError, formatApiErrorMessage } from "@/lib/api/client";
+import {
+  createOwnerFloor,
+  createOwnerRoom,
+  createOwnerUpdate,
+  deleteOwnerFloor,
+  deleteOwnerPhoto,
+  deleteOwnerRoom,
+  downloadOwnerReportCsv,
+  getOwnerDashboard,
+  getOwnerFacilities,
+  getOwnerFoodMenu,
+  getOwnerProfile,
+  getOwnerReports,
+  getOwnerSettings,
+  listOwnerBookings,
+  listOwnerFloors,
+  listOwnerPhotos,
+  listOwnerReviews,
+  listOwnerRooms,
+  listOwnerUpdates,
+  replyToOwnerReview,
+  updateOwnerBookingStatus,
+  updateOwnerFacilities,
+  updateOwnerFoodMenu,
+  updateOwnerProfile,
+  updateOwnerRoom,
+  updateOwnerRoomOccupancy,
+  updateOwnerSettings,
+  uploadOwnerCoverImage,
+  uploadOwnerPhoto,
+} from "@/lib/api/owner";
+import type {
+  AccommodationType,
+  BookingDto,
+  FoodMenuDayDto,
+  PhotoCategory,
+  VerificationStatus,
+} from "@/lib/api/types";
+import { useAuth } from "@/lib/auth-context";
+import {
+  ACCOMMODATION_TYPES,
+  GALLERY_CATEGORIES,
+  formatDisplayDate,
+  formatINR,
+} from "@/lib/stays-data";
+
+const SECTIONS = [
+  "dashboard",
+  "profile",
+  "rooms",
+  "beds",
+  "facilities",
+  "food",
+  "photos",
+  "bookings",
+  "reviews",
+  "updates",
+  "reports",
+  "settings",
+] as const;
+type OwnerSection = (typeof SECTIONS)[number];
+
+const SECTION_INFO: Record<OwnerSection, { nav: string; title: string; description: string }> = {
+  dashboard: {
+    nav: "Dashboard",
+    title: "Good morning, owner",
+    description: "Here’s a clear view of your property today.",
+  },
+  profile: {
+    nav: "Hostel Profile",
+    title: "Hostel profile",
+    description: "Keep the details residents see accurate and up to date.",
+  },
+  rooms: {
+    nav: "Rooms & Floors",
+    title: "Rooms & floors",
+    description: "Organize your building and room inventory.",
+  },
+  beds: {
+    nav: "Beds & Occupancy",
+    title: "Beds & occupancy",
+    description: "Update availability as residents move in or out.",
+  },
+  facilities: {
+    nav: "Facilities",
+    title: "Facilities",
+    description: "Choose the amenities included at your property.",
+  },
+  food: {
+    nav: "Food Menu",
+    title: "Food menu",
+    description: "Manage your weekly meals, timings, and notes.",
+  },
+  photos: {
+    nav: "Hostel Photos",
+    title: "Hostel photos",
+    description: "Manage the images shown on your public listing.",
+  },
+  bookings: {
+    nav: "Bookings",
+    title: "Bookings & enquiries",
+    description: "Keep track of resident enquiries and their next steps.",
+  },
+  reviews: {
+    nav: "Reviews",
+    title: "Resident reviews",
+    description: "See what residents are saying and respond thoughtfully.",
+  },
+  updates: {
+    nav: "Weekly Updates",
+    title: "Weekly updates",
+    description: "Keep residents in the loop with timely notices.",
+  },
+  reports: {
+    nav: "Reports",
+    title: "Reports",
+    description: "Review a snapshot of rooms, beds, and enquiries.",
+  },
+  settings: {
+    nav: "Settings",
+    title: "Settings",
+    description: "Adjust the preferences for your owner workspace.",
+  },
+};
+
+export function OwnerPage({ section }: { section: OwnerSection }) {
+  const info = SECTION_INFO[section];
+  return (
+    <OwnerShell active={info.nav}>
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
+            {section === "dashboard" ? "SRI SADAN owner workspace" : "Property management"}
+          </p>
+          <h1 className="mt-2 text-3xl font-extrabold text-foreground">{info.title}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{info.description}</p>
+        </div>
+        {section !== "dashboard" && (
+          <Button variant="outline" asChild>
+            <Link to="/owner/dashboard">Back to dashboard</Link>
+          </Button>
+        )}
+      </div>
+      <OwnerContent section={section} />
+    </OwnerShell>
+  );
+}
+
+function OnboardingRequiredCard() {
+  return (
+    <div className="rounded-lg border border-border bg-card p-7 shadow-soft">
+      <h2 className="text-xl font-extrabold text-foreground">Submit your hostel to get started</h2>
+      <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+        Your owner account does not have a property listing yet. Submit your hostel details so you
+        can configure rooms, facilities, meals, and photos while our team schedules physical
+        verification.
+      </p>
+      <Button variant="secondary" className="mt-5" asChild>
+        <Link to="/list-your-hostel">List your hostel</Link>
+      </Button>
+    </div>
+  );
+}
+
+function VerificationBanner({
+  status,
+  rejectionReason,
+}: {
+  status: VerificationStatus;
+  rejectionReason?: string;
+}) {
+  if (status === "approved") return null;
+  const copy =
+    status === "pending"
+      ? "Pending physical verification: You can set up your profile, rooms, menus, and photos now. Your listing will appear publicly once approved by our team."
+      : status === "rejected"
+        ? `Listing not approved${rejectionReason ? `: ${rejectionReason}` : "."} Update your profile details for review.`
+        : "Your listing is currently suspended and hidden from public search.";
+
+  return (
+    <div className="mb-5 rounded-lg border border-border bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground">
+      {copy}
+    </div>
+  );
+}
+
+function OwnerContent({ section }: { section: OwnerSection }) {
+  const { user } = useAuth();
+  if (user && !user.has_hostel && section !== "settings") {
+    return <OnboardingRequiredCard />;
+  }
+
+  switch (section) {
+    case "dashboard":
+      return <Dashboard />;
+    case "profile":
+      return <ProfileEditor />;
+    case "rooms":
+      return <RoomsManager />;
+    case "beds":
+      return <BedsManager />;
+    case "facilities":
+      return <FacilitiesManager />;
+    case "food":
+      return <FoodManager />;
+    case "photos":
+      return <PhotosManager />;
+    case "bookings":
+      return <BookingsManager />;
+    case "reviews":
+      return <ReviewsManager />;
+    case "updates":
+      return <UpdatesManager />;
+    case "reports":
+      return <Reports />;
+    case "settings":
+      return <SettingsPage />;
+  }
+}
+
+function isHostelNotFoundError(err: unknown): boolean {
+  return err instanceof ApiClientError && (err.code === "hostel_not_found" || err.status === 404);
+}
+
+function Panel({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <section className="min-w-0 rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <h2 className="font-bold">{title}</h2>
+        {action}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
+
+function Stat({
+  title,
+  value,
+  note,
+  icon: Icon,
+}: {
+  title: string;
+  value: string | number;
+  note: string;
+  icon: typeof BedDouble;
+}) {
+  return (
+    <article className="rounded-lg border border-border bg-card p-4 shadow-soft sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-sm font-semibold text-muted-foreground">{title}</span>
+        <span className="grid size-9 place-items-center rounded-md bg-accent text-primary">
+          <Icon className="size-[18px]" />
+        </span>
+      </div>
+      <p className="mt-4 text-3xl font-extrabold text-foreground">{value}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+    </article>
+  );
+}
+
+function OccupancyBar({ occupied, total }: { occupied: number; total: number }) {
+  const percent = total > 0 ? Math.round((occupied / total) * 100) : 0;
+  return (
+    <div className="flex items-center gap-3">
+      <progress
+        className="h-2 w-full accent-primary"
+        value={percent}
+        max={100}
+        aria-label={`${percent}% occupancy`}
+      />
+      <span className="w-10 shrink-0 text-right text-xs font-bold text-muted-foreground">
+        {percent}%
+      </span>
+    </div>
+  );
+}
+
+function Dashboard() {
+  const dashboardQuery = useQuery({
+    queryKey: ["owner", "dashboard"],
+    queryFn: getOwnerDashboard,
+    retry: false,
+  });
+
+  if (dashboardQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (dashboardQuery.isError) {
+    if (isHostelNotFoundError(dashboardQuery.error)) return <OnboardingRequiredCard />;
+    return (
+      <p className="text-sm text-destructive">{formatApiErrorMessage(dashboardQuery.error)}</p>
+    );
+  }
+  const data = dashboardQuery.data;
+  if (!data) return null;
+
+  const { hostel, stats, room_summaries, todays_menu, recent_updates, recent_bookings } = data;
+
+  return (
+    <>
+      <VerificationBanner
+        status={hostel.verification_status}
+        rejectionReason={hostel.rejection_reason}
+      />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {[
+          {
+            title: "Total rooms",
+            value: stats.total_rooms,
+            note: "Across all listed floors",
+            icon: BedDouble,
+          },
+          {
+            title: "Total floors",
+            value: stats.total_floors,
+            note: "Building levels",
+            icon: ChevronRight,
+          },
+          {
+            title: "Total beds",
+            value: stats.total_beds,
+            note: "Listed bed capacity",
+            icon: Users,
+          },
+          {
+            title: "Filled beds",
+            value: stats.filled_beds,
+            note: "Currently occupied",
+            icon: CircleCheck,
+          },
+          {
+            title: "Available beds",
+            value: stats.available_beds,
+            note: "Ready for residents",
+            icon: Plus,
+          },
+          {
+            title: "Occupancy",
+            value: `${stats.occupancy_percentage}%`,
+            note: "Current bed occupancy",
+            icon: ShieldCheck,
+          },
+        ].map((item) => (
+          <Stat key={item.title} {...item} />
+        ))}
+      </div>
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
+        <Panel
+          title="Room & bed status"
+          action={
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/owner/beds">
+                Manage occupancy <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+          }
+        >
+          {room_summaries.length === 0 ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              No rooms added yet.{" "}
+              <Link to="/owner/rooms" className="font-bold text-primary underline">
+                Add floors and rooms
+              </Link>
+              .
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {room_summaries.map((room) => (
+                <div key={room.id}>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-sm font-semibold">
+                      Room {room.room_number}
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        Floor {room.floor_number} · {room.sharing} sharing
+                      </span>
+                    </p>
+                    <span className="text-xs text-muted-foreground">
+                      {room.filled_beds}/{room.total_beds} beds
+                    </span>
+                  </div>
+                  <OccupancyBar occupied={room.filled_beds} total={room.total_beds} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+        <div className="space-y-5">
+          <Panel title="Today's food menu">
+            <img
+              src="/images/sri-sadan-meal.png"
+              alt="Fresh Indian hostel meal"
+              className="aspect-[2.4] w-full rounded-md object-cover"
+            />
+            {todays_menu && (todays_menu.morning || todays_menu.afternoon || todays_menu.night) ? (
+              <>
+                <p className="mt-3 text-sm font-semibold">
+                  {todays_menu.afternoon || todays_menu.morning || todays_menu.night}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{todays_menu.day} · Lunch</p>
+              </>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Today's menu has not been configured yet.
+              </p>
+            )}
+            <Button variant="link" className="mt-3 h-auto p-0" asChild>
+              <Link to="/owner/food">Update menu</Link>
+            </Button>
+          </Panel>
+          <Panel
+            title="Recent updates"
+            action={
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/owner/updates">View all</Link>
+              </Button>
+            }
+          >
+            {recent_updates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No updates posted yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {recent_updates.map((update) => (
+                  <li key={update.id} className="flex gap-3 text-sm">
+                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-gold" />
+                    <span className="leading-6 text-muted-foreground">{update.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+      <div className="mt-5">
+        <BookingsPanel rows={recent_bookings} isLimited />
+      </div>
+    </>
+  );
+}
+
+function ProfileEditor() {
+  const queryClient = useQueryClient();
+  const profileQuery = useQuery({
+    queryKey: ["owner", "profile"],
+    queryFn: getOwnerProfile,
+    retry: false,
+  });
+
+  const [form, setForm] = useState({
+    name: "",
+    owner_contact_name: "",
+    contact_phone: "",
+    contact_email: "",
+    address: "",
+    description: "",
+    city: "",
+    locality: "",
+    state: "",
+    district: "",
+    pincode: "",
+    accommodation_type: "Co-Living" as AccommodationType,
+    starting_monthly_rent: "",
+    has_lift: false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+
+  useEffect(() => {
+    const p = profileQuery.data;
+    if (!p) return;
+    setForm({
+      name: p.name,
+      owner_contact_name: p.owner_contact_name,
+      contact_phone: p.contact_phone,
+      contact_email: p.contact_email,
+      address: p.address,
+      description: p.description,
+      city: p.city,
+      locality: p.locality,
+      state: p.state,
+      district: p.district,
+      pincode: p.pincode,
+      accommodation_type: p.accommodation_type,
+      starting_monthly_rent: String(Math.round(Number(p.starting_monthly_rent || 0))),
+      has_lift: p.has_lift,
+    });
+  }, [profileQuery.data]);
+
+  if (profileQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (profileQuery.isError) {
+    if (isHostelNotFoundError(profileQuery.error)) return <OnboardingRequiredCard />;
+    return <p className="text-sm text-destructive">{formatApiErrorMessage(profileQuery.error)}</p>;
+  }
+  const profile = profileQuery.data;
+  if (!profile) return null;
+
+  const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const updated = await updateOwnerProfile(form);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      if (updated.reverification_triggered) {
+        toast("Hostel profile updated. Changes to key property details triggered re-verification.");
+      } else {
+        toast.success("Hostel profile saved.");
+      }
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "Could not save hostel profile."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCoverUpload = async (file?: File) => {
+    if (!file || uploadingCover) return;
+    setUploadingCover(true);
+    try {
+      await uploadOwnerCoverImage(file);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      toast.success("Cover photo updated.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "This photo could not be uploaded."));
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const previewUrl =
+    profile.verification_status === "approved"
+      ? `/hostels/${profile.id}`
+      : `/hostels/${profile.id}?preview=owner`;
+
+  return (
+    <>
+      <VerificationBanner
+        status={profile.verification_status}
+        rejectionReason={profile.rejection_reason}
+      />
+      <div className="grid gap-5 xl:grid-cols-[1fr_0.7fr]">
+        <Panel title="Basic information">
+          <form className="space-y-4" onSubmit={(event) => void handleSave(event)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Hostel name
+                <Input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Contact number
+                <Input
+                  required
+                  value={form.contact_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, contact_phone: e.target.value }))}
+                />
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Hostel contact email
+                <Input
+                  type="email"
+                  value={form.contact_email}
+                  onChange={(e) => setForm((f) => ({ ...f, contact_email: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Owner contact name
+                <Input
+                  required
+                  value={form.owner_contact_name}
+                  onChange={(e) => setForm((f) => ({ ...f, owner_contact_name: e.target.value }))}
+                />
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                City
+                <Input
+                  required
+                  value={form.city}
+                  onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Locality / area
+                <Input
+                  required
+                  value={form.locality}
+                  onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Accommodation type
+                <select
+                  className="form-control"
+                  value={form.accommodation_type}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      accommodation_type: e.target.value as AccommodationType,
+                    }))
+                  }
+                >
+                  {ACCOMMODATION_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Starting monthly rent (INR)
+                <Input
+                  type="number"
+                  min="1"
+                  required
+                  value={form.starting_monthly_rent}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, starting_monthly_rent: e.target.value }))
+                  }
+                />
+              </label>
+              <label className="flex items-center gap-2 pt-6 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={form.has_lift}
+                  onChange={(e) => setForm((f) => ({ ...f, has_lift: e.target.checked }))}
+                />
+                Lift / elevator available
+              </label>
+            </div>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Complete address
+              <Textarea
+                required
+                minLength={10}
+                value={form.address}
+                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Description
+              <Textarea
+                className="min-h-28"
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="grid gap-1.5 text-sm font-semibold">
+                State
+                <Input
+                  value={form.state}
+                  onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                District
+                <Input
+                  value={form.district}
+                  onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">
+                Pincode
+                <Input
+                  value={form.pincode}
+                  onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))}
+                />
+              </label>
+            </div>
+            <label className="grid gap-1.5 text-sm font-semibold">
+              Change cover photo
+              <Input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingCover}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  void handleCoverUpload(file);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" variant="secondary" disabled={saving}>
+                {saving ? "Saving..." : "Save profile"}
+              </Button>
+              <Button type="button" variant="outline" asChild>
+                <a href={previewUrl}>Preview public page</a>
+              </Button>
+            </div>
+          </form>
+        </Panel>
+        <div className="space-y-5">
+          <Panel title="Public cover photo">
+            <img
+              src={profile.cover_image || "/images/sri-sadan-building.png"}
+              alt={`${profile.name} cover`}
+              className="aspect-[1.45] w-full rounded-md object-cover"
+            />
+            <p className="mt-3 text-xs text-muted-foreground">
+              Use a bright, clear JPEG, PNG, or WebP photo up to 5 MB.
+            </p>
+          </Panel>
+          <Panel title="Building summary">
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                { label: "Floors", value: profile.floors_count },
+                { label: "Rooms", value: profile.rooms_count },
+                { label: "Beds", value: profile.total_beds },
+              ].map((item) => (
+                <div key={item.label} className="rounded-md bg-muted p-3">
+                  <p className="text-xs text-muted-foreground">{item.label}</p>
+                  <p className="mt-1 text-xl font-extrabold">{item.value}</p>
+                </div>
+              ))}
+            </div>
+            <Link to="/owner/rooms" className="mt-4 inline-block text-sm font-bold text-primary">
+              Manage rooms and floors <ChevronRight className="inline size-4" />
+            </Link>
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function RoomsManager() {
+  const queryClient = useQueryClient();
+  const [floorFilter, setFloorFilter] = useState("All floors");
+  const [showAddRoom, setShowAddRoom] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingRent, setEditingRent] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [newRoom, setNewRoom] = useState({
+    floor_id: "",
+    room_number: "",
+    sharing: "4",
+    total_beds: "4",
+    monthly_rent: "",
+    features: "Study desk, Personal storage, Fan",
+  });
+
+  const floorsQuery = useQuery({
+    queryKey: ["owner", "floors"],
+    queryFn: listOwnerFloors,
+    retry: false,
+  });
+  const roomsQuery = useQuery({
+    queryKey: ["owner", "rooms"],
+    queryFn: () => listOwnerRooms(),
+    retry: false,
+  });
+
+  if (floorsQuery.isLoading || roomsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (floorsQuery.isError && isHostelNotFoundError(floorsQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const floors = floorsQuery.data?.results ?? [];
+  const rooms = roomsQuery.data?.results ?? [];
+  const bedTotal = rooms.reduce((sum, room) => sum + room.total_beds, 0);
+  const occupied = rooms.reduce((sum, room) => sum + room.filled_beds, 0);
+  const shownRooms = rooms.filter(
+    (room) => floorFilter === "All floors" || room.floor_number === Number(floorFilter),
+  );
+
+  const invalidateAll = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["owner"] });
+    await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+  };
+
+  const handleAddFloor = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const nextNum = Math.max(0, ...floors.map((f) => f.number)) + 1;
+      const created = await createOwnerFloor({ number: nextNum, label: `Floor ${nextNum}` });
+      await invalidateAll();
+      if (!newRoom.floor_id) setNewRoom((r) => ({ ...r, floor_id: created.id }));
+      toast.success(`Floor ${created.number} added.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteFloor = async (floorId: string, floorNumber: number) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await deleteOwnerFloor(floorId);
+      await invalidateAll();
+      toast.success(`Floor ${floorNumber} removed.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateRoom = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const floorId = newRoom.floor_id || floors[0]?.id;
+    if (!floorId) {
+      toast.error("Please add a floor before creating a room.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await createOwnerRoom({
+        floor_id: floorId,
+        room_number: newRoom.room_number.trim(),
+        sharing: Number(newRoom.sharing),
+        total_beds: Number(newRoom.total_beds),
+        filled_beds: 0,
+        monthly_rent: newRoom.monthly_rent,
+        features: newRoom.features
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      await invalidateAll();
+      setShowAddRoom(false);
+      setNewRoom({
+        floor_id: floorId,
+        room_number: "",
+        sharing: "4",
+        total_beds: "4",
+        monthly_rent: "",
+        features: "Study desk, Personal storage, Fan",
+      });
+      toast.success(`Room ${created.room_number} added.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveRent = async (roomId: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await updateOwnerRoom(roomId, { monthly_rent: editingRent });
+      await invalidateAll();
+      setEditingId(null);
+      toast.success("Room rent updated.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteRoom = async (roomId: string, roomNumber: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await deleteOwnerRoom(roomId);
+      await invalidateAll();
+      toast.success(`Room ${roomNumber} removed.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {[
+          { label: "Floors", value: floors.length },
+          { label: "Rooms", value: rooms.length },
+          { label: "Beds", value: bedTotal },
+          { label: "Filled", value: occupied },
+          { label: "Available", value: bedTotal - occupied },
+        ].map((item) => (
+          <div key={item.label} className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs font-semibold text-muted-foreground">{item.label}</p>
+            <p className="mt-2 text-2xl font-extrabold">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Panel
+        title="Room inventory"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void handleAddFloor()}
+            >
+              <Plus className="size-4" />
+              Add floor
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (!newRoom.floor_id && floors[0]) {
+                  setNewRoom((r) => ({ ...r, floor_id: floors[0]?.id ?? "" }));
+                }
+                setShowAddRoom((v) => !v);
+              }}
+            >
+              <Plus className="size-4" />
+              Add room
+            </Button>
+          </div>
+        }
+      >
+        {showAddRoom && (
+          <form
+            className="mb-6 space-y-4 rounded-md border border-border bg-page-tint p-4"
+            onSubmit={(event) => void handleCreateRoom(event)}
+          >
+            <h3 className="text-sm font-bold">New room details</h3>
+            {floors.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Please click “Add floor” above before adding your first room.
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Floor
+                    <select
+                      className="form-control"
+                      value={newRoom.floor_id || floors[0]?.id || ""}
+                      onChange={(e) => setNewRoom((r) => ({ ...r, floor_id: e.target.value }))}
+                    >
+                      {floors.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          Floor {f.number}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Room number
+                    <Input
+                      required
+                      placeholder="e.g. 101"
+                      value={newRoom.room_number}
+                      onChange={(e) => setNewRoom((r) => ({ ...r, room_number: e.target.value }))}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Sharing capacity
+                    <Input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={newRoom.sharing}
+                      onChange={(e) =>
+                        setNewRoom((r) => ({
+                          ...r,
+                          sharing: e.target.value,
+                          total_beds: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Total beds
+                    <Input
+                      type="number"
+                      min="1"
+                      max="20"
+                      required
+                      value={newRoom.total_beds}
+                      onChange={(e) => setNewRoom((r) => ({ ...r, total_beds: e.target.value }))}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Monthly rent (INR)
+                    <Input
+                      type="number"
+                      min="1"
+                      required
+                      placeholder="e.g. 11200"
+                      value={newRoom.monthly_rent}
+                      onChange={(e) => setNewRoom((r) => ({ ...r, monthly_rent: e.target.value }))}
+                    />
+                  </label>
+                </div>
+                <label className="grid gap-1 text-xs font-semibold">
+                  Features (comma-separated)
+                  <Input
+                    value={newRoom.features}
+                    onChange={(e) => setNewRoom((r) => ({ ...r, features: e.target.value }))}
+                    placeholder="Attached bath, Study desk, Balcony"
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <Button type="submit" size="sm" variant="secondary" disabled={busy}>
+                    Save room
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowAddRoom(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            Manage room capacity and monthly rent by floor.
+          </p>
+          <select
+            className="form-control w-auto min-w-36"
+            value={floorFilter}
+            onChange={(event) => setFloorFilter(event.target.value)}
+          >
+            <option>All floors</option>
+            {floors.map((item) => (
+              <option key={item.id} value={item.number}>
+                Floor {item.number}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="dashboard-scrollbar overflow-x-auto">
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                <th className="py-3 pr-4">Room</th>
+                <th className="py-3 pr-4">Sharing</th>
+                <th className="py-3 pr-4">Beds</th>
+                <th className="py-3 pr-4">Filled</th>
+                <th className="py-3 pr-4">Available</th>
+                <th className="py-3 pr-4">Monthly rent</th>
+                <th className="py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownRooms.map((room) => (
+                <tr key={room.id} className="border-b border-border last:border-0">
+                  <td className="py-4 pr-4 font-bold">
+                    {room.room_number}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                      · Floor {room.floor_number}
+                    </span>
+                  </td>
+                  <td className="py-4 pr-4">{room.sharing} sharing</td>
+                  <td className="py-4 pr-4">{room.total_beds}</td>
+                  <td className="py-4 pr-4">{room.filled_beds}</td>
+                  <td className="py-4 pr-4">{room.available_beds}</td>
+                  <td className="py-4 pr-4">
+                    {editingId === room.id ? (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          min="1"
+                          value={editingRent}
+                          onChange={(event) => setEditingRent(event.target.value)}
+                          className="w-28"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleSaveRent(room.id)}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    ) : (
+                      formatINR(room.monthly_rent)
+                    )}
+                  </td>
+                  <td className="py-4">
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingId(room.id);
+                          setEditingRent(String(Math.round(Number(room.monthly_rent))));
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      {room.filled_beds === 0 && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Remove room ${room.room_number}`}
+                          disabled={busy}
+                          onClick={() => void handleDeleteRoom(room.id, room.room_number)}
+                        >
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {shownRooms.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted-foreground">No rooms listed yet.</p>
+          )}
+        </div>
+
+        {floors.some((f) => f.room_count === 0) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <span className="text-xs text-muted-foreground">Empty floors:</span>
+            {floors
+              .filter((f) => f.room_count === 0)
+              .map((f) => (
+                <Button
+                  key={f.id}
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleDeleteFloor(f.id, f.number)}
+                >
+                  Remove Floor {f.number}
+                </Button>
+              ))}
+          </div>
+        )}
+
+        <p className="mt-4 text-xs text-muted-foreground">
+          Occupancy: {bedTotal ? Math.round((occupied / bedTotal) * 100) : 0}% of listed beds
+          filled.
+        </p>
+      </Panel>
+    </div>
+  );
+}
+
+function BedsManager() {
+  const queryClient = useQueryClient();
+  const [floorFilter, setFloorFilter] = useState("All floors");
+  const [updatingRoomId, setUpdatingRoomId] = useState<string | null>(null);
+
+  const floorsQuery = useQuery({
+    queryKey: ["owner", "floors"],
+    queryFn: listOwnerFloors,
+    retry: false,
+  });
+  const roomsQuery = useQuery({
+    queryKey: ["owner", "rooms"],
+    queryFn: () => listOwnerRooms(),
+    retry: false,
+  });
+
+  if (floorsQuery.isLoading || roomsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (floorsQuery.isError && isHostelNotFoundError(floorsQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const floors = floorsQuery.data?.results ?? [];
+  const allRooms = roomsQuery.data?.results ?? [];
+  const total = allRooms.reduce((sum, room) => sum + room.total_beds, 0);
+  const occupied = allRooms.reduce((sum, room) => sum + room.filled_beds, 0);
+  const rooms = allRooms.filter(
+    (room) => floorFilter === "All floors" || room.floor_number === Number(floorFilter),
+  );
+
+  const adjust = async (roomId: string, delta: number) => {
+    if (updatingRoomId) return;
+    setUpdatingRoomId(roomId);
+    try {
+      await updateOwnerRoomOccupancy(roomId, delta);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "Could not update bed occupancy."));
+    } finally {
+      setUpdatingRoomId(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat title="Total beds" value={total} note="Room capacity" icon={BedDouble} />
+        <Stat title="Filled beds" value={occupied} note="Currently occupied" icon={Users} />
+        <Stat
+          title="Available beds"
+          value={total - occupied}
+          note="Open for enquiries"
+          icon={Plus}
+        />
+      </div>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Adjust resident counts to keep availability accurate.
+        </p>
+        <select
+          className="form-control w-auto min-w-36"
+          value={floorFilter}
+          onChange={(event) => setFloorFilter(event.target.value)}
+        >
+          <option>All floors</option>
+          {floors.map((item) => (
+            <option key={item.id} value={item.number}>
+              Floor {item.number}
+            </option>
+          ))}
+        </select>
+      </div>
+      {rooms.length === 0 ? (
+        <div className="mt-6 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          No rooms available. Add rooms in{" "}
+          <Link to="/owner/rooms" className="font-bold text-primary underline">
+            Rooms & Floors
+          </Link>
+          .
+        </div>
+      ) : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {rooms.map((room) => {
+            const free = room.available_beds;
+            const full = free === 0;
+            const busy = updatingRoomId === room.id;
+            return (
+              <article key={room.id} className="rounded-lg border border-border bg-card p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-extrabold">Room {room.room_number}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Floor {room.floor_number} · {room.sharing} sharing
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-sm px-2.5 py-1 text-xs font-bold ${full ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}
+                  >
+                    {full ? "Full" : "Available"}
+                  </span>
+                </div>
+                <div className="mt-5 flex items-center justify-between">
+                  <p className="text-sm">
+                    Beds occupied{" "}
+                    <strong>
+                      {room.filled_beds} / {room.total_beds}
+                    </strong>
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Decrease occupied beds in room ${room.room_number}`}
+                      disabled={busy || room.filled_beds === 0}
+                      onClick={() => void adjust(room.id, -1)}
+                    >
+                      <Minus />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Increase occupied beds in room ${room.room_number}`}
+                      disabled={busy || room.filled_beds === room.total_beds}
+                      onClick={() => void adjust(room.id, 1)}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <OccupancyBar occupied={room.filled_beds} total={room.total_beds} />
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {free} {free === 1 ? "bed" : "beds"} available
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function FacilitiesManager() {
+  const queryClient = useQueryClient();
+  const facQuery = useQuery({
+    queryKey: ["owner", "facilities"],
+    queryFn: getOwnerFacilities,
+    retry: false,
+  });
+  const profileQuery = useQuery({
+    queryKey: ["owner", "profile"],
+    queryFn: getOwnerProfile,
+    retry: false,
+  });
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (facQuery.data) {
+      setSelectedIds(facQuery.data.selected_ids);
+    }
+  }, [facQuery.data]);
+
+  if (facQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (facQuery.isError && isHostelNotFoundError(facQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const catalog = facQuery.data?.catalog ?? [];
+  const selectedTitles = catalog.filter((c) => selectedIds.includes(c.id)).map((c) => c.title);
+
+  const toggle = (id: string, checked: boolean) => {
+    setSelectedIds((prev) =>
+      checked ? Array.from(new Set([...prev, id])) : prev.filter((item) => item !== id),
+    );
+  };
+
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateOwnerFacilities(selectedIds);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      toast.success("Facilities saved.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[1fr_0.65fr]">
+      <Panel title="Property facilities">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {catalog.map((item) => (
+            <label
+              key={item.id}
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-4 hover:bg-muted"
+            >
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-primary"
+                checked={selectedIds.includes(item.id)}
+                onChange={(event) => toggle(item.id, event.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-bold">{item.title}</span>
+                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                  {item.description}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <Button
+          className="mt-5"
+          variant="secondary"
+          disabled={saving}
+          onClick={() => void handleSave()}
+        >
+          {saving ? "Saving..." : "Save facilities"}
+        </Button>
+      </Panel>
+      <Panel title="Public listing preview">
+        <div className="rounded-md bg-page-tint p-4">
+          <p className="text-sm font-bold">{profileQuery.data?.name ?? "Your hostel"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{profileQuery.data?.address ?? ""}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {selectedTitles.length === 0 ? (
+              <span className="text-xs text-muted-foreground">No facilities selected yet.</span>
+            ) : (
+              selectedTitles.map((item) => (
+                <span key={item} className="rounded-sm bg-card px-2 py-1 text-xs text-foreground">
+                  {item}
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+        <p className="mt-4 text-xs leading-5 text-muted-foreground">
+          Only selected facilities will appear in the public listing.
+        </p>
+      </Panel>
+    </div>
+  );
+}
+
+function FoodManager() {
+  const queryClient = useQueryClient();
+  const menuQuery = useQuery({
+    queryKey: ["owner", "food-menu"],
+    queryFn: getOwnerFoodMenu,
+    retry: false,
+  });
+
+  const [foodNote, setFoodNote] = useState("");
+  const [mealTimings, setMealTimings] = useState({
+    morning: "7:30–9:00",
+    afternoon: "12:30–2:00",
+    night: "7:30–9:00",
+  });
+  const [menu, setMenu] = useState<FoodMenuDayDto[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (menuQuery.data) {
+      setFoodNote(menuQuery.data.food_note);
+      setMealTimings({
+        morning: menuQuery.data.meal_timings?.morning ?? "7:30–9:00",
+        afternoon: menuQuery.data.meal_timings?.afternoon ?? "12:30–2:00",
+        night: menuQuery.data.meal_timings?.night ?? "7:30–9:00",
+      });
+      setMenu(menuQuery.data.menu);
+    }
+  }, [menuQuery.data]);
+
+  if (menuQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (menuQuery.isError && isHostelNotFoundError(menuQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const updateDayField = (
+    dayIndex: number,
+    field: "morning" | "afternoon" | "night",
+    value: string,
+  ) => {
+    setMenu((prev) =>
+      prev.map((row) => (row.day_of_week === dayIndex ? { ...row, [field]: value } : row)),
+    );
+  };
+
+  const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateOwnerFoodMenu({
+        food_note: foodNote,
+        meal_timings: mealTimings,
+        menu: menu.map(({ day_of_week, morning, afternoon, night }) => ({
+          day_of_week,
+          morning,
+          afternoon,
+          night,
+        })),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel", "food-menu"] });
+      toast.success("Weekly food menu saved.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      className="grid gap-5 xl:grid-cols-[0.7fr_1.3fr]"
+      onSubmit={(event) => void handleSave(event)}
+    >
+      <Panel title="Meal information">
+        <div className="space-y-4">
+          <label className="grid gap-1.5 text-sm font-semibold">
+            Resident-facing note
+            <Textarea
+              className="min-h-28"
+              value={foodNote}
+              onChange={(e) => setFoodNote(e.target.value)}
+              placeholder="Share dietary options or meal schedule notes"
+            />
+          </label>
+          <div className="space-y-3 rounded-md bg-accent/60 p-4">
+            <strong className="text-sm text-accent-foreground">Serving times</strong>
+            <div className="grid gap-2">
+              <label className="grid gap-1 text-xs font-semibold">
+                Morning
+                <Input
+                  value={mealTimings.morning}
+                  onChange={(e) => setMealTimings((t) => ({ ...t, morning: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold">
+                Afternoon
+                <Input
+                  value={mealTimings.afternoon}
+                  onChange={(e) => setMealTimings((t) => ({ ...t, afternoon: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold">
+                Night
+                <Input
+                  value={mealTimings.night}
+                  onChange={(e) => setMealTimings((t) => ({ ...t, night: e.target.value }))}
+                />
+              </label>
+            </div>
+          </div>
+          <Button type="submit" variant="secondary" disabled={saving}>
+            {saving ? "Saving..." : "Save food details"}
+          </Button>
+        </div>
+      </Panel>
+      <Panel title="Weekly menu (Monday – Sunday)">
+        <div className="space-y-4">
+          {menu.map((day) => (
+            <div
+              key={day.day_of_week}
+              className="grid gap-3 border-b border-border pb-4 last:border-0"
+            >
+              <p className="text-sm font-bold">{day.day}</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+                  Morning
+                  <Input
+                    value={day.morning}
+                    onChange={(e) => updateDayField(day.day_of_week, "morning", e.target.value)}
+                    placeholder="Breakfast"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+                  Afternoon
+                  <Input
+                    value={day.afternoon}
+                    onChange={(e) => updateDayField(day.day_of_week, "afternoon", e.target.value)}
+                    placeholder="Lunch"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+                  Night
+                  <Input
+                    value={day.night}
+                    onChange={(e) => updateDayField(day.day_of_week, "night", e.target.value)}
+                    placeholder="Dinner"
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </form>
+  );
+}
+
+function PhotosManager() {
+  const queryClient = useQueryClient();
+  const photosQuery = useQuery({
+    queryKey: ["owner", "photos"],
+    queryFn: listOwnerPhotos,
+    retry: false,
+  });
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<PhotoCategory>("Hostel Building");
+  const [uploading, setUploading] = useState(false);
+
+  if (photosQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (photosQuery.isError && isHostelNotFoundError(photosQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const photos = photosQuery.data?.results ?? [];
+  const categoryOptions = GALLERY_CATEGORIES.filter((c): c is PhotoCategory => c !== "All");
+
+  const handleUpload = async (file?: File) => {
+    if (!file || uploading) return;
+    const resolvedTitle = title.trim() || file.name.replace(/\.[^/.]+$/, "");
+    setUploading(true);
+    try {
+      await uploadOwnerPhoto({ title: resolvedTitle, category, image: file });
+      setTitle("");
+      await queryClient.invalidateQueries({ queryKey: ["owner", "photos"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel", "photos"] });
+      toast.success("Photo uploaded to your gallery.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "This photo could not be uploaded."));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDelete = async (photoId: string) => {
+    try {
+      await deleteOwnerPhoto(photoId);
+      await queryClient.invalidateQueries({ queryKey: ["owner", "photos"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel", "photos"] });
+      toast.success("Photo removed.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    }
+  };
+
+  return (
+    <Panel title="Listing gallery">
+      <div className="mb-5 grid gap-3 rounded-md border border-border bg-page-tint p-4 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+        <label className="grid gap-1 text-xs font-semibold">
+          Photo title
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Sunlit twin room"
+          />
+        </label>
+        <label className="grid gap-1 text-xs font-semibold">
+          Category
+          <select
+            className="form-control"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as PhotoCategory)}
+          >
+            {categoryOptions.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inline-flex h-[2.85rem] cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+          <Upload className="size-4" />
+          {uploading ? "Uploading..." : "Upload photo"}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={uploading}
+            className="sr-only"
+            onChange={(event) => {
+              void handleUpload(event.target.files?.[0]);
+              event.currentTarget.value = "";
+            }}
+          />
+        </label>
+      </div>
+
+      {photos.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          No photos uploaded yet. Upload bright, clear JPEG, PNG, or WebP images up to 5 MB.
+        </p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {photos.map((photo) => (
+            <article
+              key={photo.id}
+              className="overflow-hidden rounded-md border border-border bg-card"
+            >
+              <div className="relative">
+                <img
+                  src={photo.image}
+                  alt={photo.title}
+                  className="aspect-[1.4] w-full object-cover"
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="absolute right-2 top-2 bg-background/95"
+                  aria-label={`Remove photo ${photo.title}`}
+                  onClick={() => void handleDelete(photo.id)}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+              <div className="flex items-center justify-between px-3 py-2 text-xs">
+                <span className="font-semibold text-foreground">{photo.title}</span>
+                <span className="text-muted-foreground">{photo.category}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function BookingsPanel({
+  rows,
+  isLimited = false,
+}: {
+  rows: Pick<
+    BookingDto,
+    "id" | "reference" | "guest_name" | "hostel_name" | "room_type" | "status" | "created_at"
+  >[];
+  isLimited?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const handleStatus = async (id: string, nextStatus: "confirmed" | "cancelled") => {
+    if (updatingId) return;
+    setUpdatingId(id);
+    try {
+      await updateOwnerBookingStatus(id, nextStatus);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      toast.success(`Booking enquiry marked ${nextStatus}.`);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  return (
+    <Panel
+      title="Bookings & enquiries"
+      action={
+        isLimited ? (
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/owner/bookings">
+              See all bookings <ChevronRight className="size-4" />
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="dashboard-scrollbar overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+              <th className="py-3 pr-4">Date</th>
+              <th className="py-3 pr-4">Resident</th>
+              <th className="py-3 pr-4">Room type</th>
+              <th className="py-3 pr-4">Status</th>
+              <th className="py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((booking) => {
+              const displayStatus =
+                booking.status === "confirmed"
+                  ? "Confirmed"
+                  : booking.status === "cancelled"
+                    ? "Cancelled"
+                    : "Pending";
+              return (
+                <tr key={booking.id} className="border-b border-border last:border-0">
+                  <td className="py-4 pr-4">{formatDisplayDate(booking.created_at)}</td>
+                  <td className="py-4 pr-4">
+                    <span className="block font-bold">{booking.guest_name}</span>
+                    <details className="mt-1 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer">Booking details</summary>
+                      <span className="mt-1 block">
+                        {booking.reference} · {booking.hostel_name}
+                      </span>
+                    </details>
+                  </td>
+                  <td className="py-4 pr-4">{booking.room_type}</td>
+                  <td className="py-4 pr-4">
+                    <span
+                      className={`rounded-sm px-2 py-1 text-xs font-bold ${
+                        booking.status === "confirmed"
+                          ? "bg-accent text-accent-foreground"
+                          : booking.status === "cancelled"
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-page-tint text-primary"
+                      }`}
+                    >
+                      {displayStatus}
+                    </span>
+                  </td>
+                  <td className="py-4">
+                    {booking.status === "pending" ? (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={updatingId === booking.id}
+                          onClick={() => void handleStatus(booking.id, "confirmed")}
+                        >
+                          Confirm
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={updatingId === booking.id}
+                          onClick={() => void handleStatus(booking.id, "cancelled")}
+                        >
+                          Decline
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Updated</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            No booking enquiries yet.
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function BookingsManager() {
+  const [statusFilter, setStatusFilter] = useState("");
+  const bookingsQuery = useQuery({
+    queryKey: ["owner", "bookings", statusFilter],
+    queryFn: () => listOwnerBookings(statusFilter || undefined, 1),
+    retry: false,
+  });
+
+  if (bookingsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (bookingsQuery.isError && isHostelNotFoundError(bookingsQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Confirming an enquiry notifies availability only; update actual room occupancy separately
+          in Beds & Occupancy.
+        </p>
+        <div className="flex gap-2">
+          {[
+            { value: "", label: "All" },
+            { value: "pending", label: "Pending" },
+            { value: "confirmed", label: "Confirmed" },
+            { value: "cancelled", label: "Cancelled" },
+          ].map((opt) => (
+            <Button
+              key={opt.label}
+              size="sm"
+              variant={statusFilter === opt.value ? "default" : "outline"}
+              onClick={() => setStatusFilter(opt.value)}
+            >
+              {opt.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <BookingsPanel rows={bookingsQuery.data?.results ?? []} />
+    </div>
+  );
+}
+
+function ReviewsManager() {
+  const queryClient = useQueryClient();
+  const reviewsQuery = useQuery({
+    queryKey: ["owner", "reviews"],
+    queryFn: () => listOwnerReviews(1),
+    retry: false,
+  });
+  const [replying, setReplying] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  if (reviewsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (reviewsQuery.isError && isHostelNotFoundError(reviewsQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const reviews = reviewsQuery.data?.results ?? [];
+
+  const submitReply = async (reviewId: string) => {
+    if (!reply.trim() || saving) return;
+    setSaving(true);
+    try {
+      await replyToOwnerReview(reviewId, reply.trim());
+      await queryClient.invalidateQueries({ queryKey: ["owner", "reviews"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel", "reviews"] });
+      toast.success("Reply saved.");
+      setReply("");
+      setReplying(null);
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (reviews.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        No resident reviews yet.
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {reviews.map((review) => (
+        <article key={review.id} className="rounded-lg border border-border bg-card p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-bold">{review.resident_name}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Resident · {formatDisplayDate(review.created_at)} ·{" "}
+                <span className="capitalize">{review.status}</span>
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-sm bg-accent px-2 py-1 text-sm font-bold">
+              <Star className="size-3.5 fill-current text-brand-gold" />
+              {review.rating}.0
+            </span>
+          </div>
+          <p className="mt-4 text-sm leading-6 text-muted-foreground">“{review.comment}”</p>
+          {review.owner_reply && replying !== review.id && (
+            <div className="mt-4 rounded-md bg-page-tint p-3 text-xs text-muted-foreground">
+              <strong className="text-foreground">Your reply:</strong> {review.owner_reply}
+            </div>
+          )}
+          {replying === review.id ? (
+            <div className="mt-4 space-y-2">
+              <Textarea
+                value={reply}
+                onChange={(event) => setReply(event.target.value)}
+                placeholder="Write a thoughtful reply"
+              />
+              <div className="flex gap-2">
+                <Button size="sm" disabled={saving} onClick={() => void submitReply(review.id)}>
+                  {saving ? "Saving..." : "Save reply"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setReplying(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-4"
+              onClick={() => {
+                setReplying(review.id);
+                setReply(review.owner_reply || "");
+              }}
+            >
+              {review.owner_reply ? "Edit reply" : "Reply to review"}
+            </Button>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function UpdatesManager() {
+  const queryClient = useQueryClient();
+  const updatesQuery = useQuery({
+    queryKey: ["owner", "updates"],
+    queryFn: listOwnerUpdates,
+    retry: false,
+  });
+  const [submitting, setSubmitting] = useState(false);
+
+  if (updatesQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (updatesQuery.isError && isHostelNotFoundError(updatesQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const updates = updatesQuery.data?.results ?? [];
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const text = String(data.get("update") ?? "").trim();
+    if (!text) return;
+    setSubmitting(true);
+    try {
+      await createOwnerUpdate(text);
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      form.reset();
+      toast.success("Update posted.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
+      <Panel title="Post a resident update">
+        <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
+          <label className="grid gap-1.5 text-sm font-semibold">
+            What's new this week?
+            <Textarea
+              name="update"
+              required
+              minLength={5}
+              maxLength={240}
+              placeholder="Share a useful update with residents"
+              className="min-h-32"
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            5–240 characters. Keep notices clear, practical, and kind.
+          </p>
+          <Button type="submit" variant="secondary" disabled={submitting}>
+            {submitting ? "Posting..." : "Post update"}
+          </Button>
+        </form>
+      </Panel>
+      <Panel title="Recent updates">
+        {updates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No weekly updates posted yet.</p>
+        ) : (
+          <div className="space-y-4">
+            {updates.map((update) => (
+              <article
+                key={update.id}
+                className="flex gap-3 border-b border-border pb-4 last:border-0 last:pb-0"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-primary">
+                  <Check className="size-4" />
+                </span>
+                <div>
+                  <p className="text-sm leading-6">{update.message}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Posted {formatDisplayDate(update.created_at)}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function Reports() {
+  const reportsQuery = useQuery({
+    queryKey: ["owner", "reports"],
+    queryFn: getOwnerReports,
+    retry: false,
+  });
+  const [exporting, setExporting] = useState(false);
+
+  if (reportsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (reportsQuery.isError && isHostelNotFoundError(reportsQuery.error)) {
+    return <OnboardingRequiredCard />;
+  }
+
+  const data = reportsQuery.data;
+  if (!data) return null;
+
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const blob = await downloadOwnerReportCsv();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "sri-sadan-room-report.csv";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success("CSV report downloaded.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err, "Could not download CSV report."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <Panel
+        title="Occupancy report"
+        action={
+          <Button size="sm" variant="outline" disabled={exporting} onClick={() => void exportCsv()}>
+            <ArrowDownToLine className="size-4" />
+            {exporting ? "Exporting..." : "Export CSV"}
+          </Button>
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-md bg-muted p-4">
+            <p className="text-xs text-muted-foreground">Bed occupancy</p>
+            <p className="mt-2 text-2xl font-extrabold">{data.occupancy_percentage}%</p>
+            <div className="mt-3">
+              <OccupancyBar occupied={data.filled_beds} total={data.total_beds} />
+            </div>
+          </div>
+          <div className="rounded-md bg-muted p-4">
+            <p className="text-xs text-muted-foreground">Open beds</p>
+            <p className="mt-2 text-2xl font-extrabold">{data.available_beds}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Available for enquiries</p>
+          </div>
+          <div className="rounded-md bg-muted p-4">
+            <p className="text-xs text-muted-foreground">Booking enquiries</p>
+            <p className="mt-2 text-2xl font-extrabold">{data.total_bookings}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Across all statuses</p>
+          </div>
+        </div>
+      </Panel>
+      <Panel title="Floor-by-floor occupancy">
+        {data.floor_breakdown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No floors or rooms recorded yet.</p>
+        ) : (
+          <div className="space-y-5">
+            {data.floor_breakdown.map((floor) => (
+              <div key={floor.floor_id}>
+                <div className="mb-2 flex justify-between text-sm">
+                  <span className="font-semibold">Floor {floor.floor_number}</span>
+                  <span className="text-muted-foreground">
+                    {floor.filled_beds} / {floor.total_beds} beds
+                  </span>
+                </div>
+                <OccupancyBar occupied={floor.filled_beds} total={floor.total_beds} />
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function SettingsPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { logout, refreshUser } = useAuth();
+  const settingsQuery = useQuery({
+    queryKey: ["owner", "settings"],
+    queryFn: getOwnerSettings,
+    retry: false,
+  });
+  const [updating, setUpdating] = useState(false);
+
+  if (settingsQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+
+  const data = settingsQuery.data;
+
+  const toggleNotifications = async (checked: boolean) => {
+    if (updating) return;
+    setUpdating(true);
+    try {
+      await updateOwnerSettings(checked);
+      await refreshUser();
+      await queryClient.invalidateQueries({ queryKey: ["owner"] });
+      toast.success("Notification preferences updated.");
+    } catch (err) {
+      toast.error(formatApiErrorMessage(err));
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    toast.success("Logged out.");
+    void navigate({ to: "/login" });
+  };
+
+  const previewHref = data?.hostel_id
+    ? data.verification_status === "approved"
+      ? `/hostels/${data.hostel_id}`
+      : `/hostels/${data.hostel_id}?preview=owner`
+    : null;
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Panel title="Notifications">
+        <label className="flex cursor-pointer items-center justify-between gap-4">
+          <span>
+            <span className="block text-sm font-bold">Booking notifications</span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Show a dashboard alert when new booking enquiries arrive.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            disabled={updating}
+            checked={Boolean(data?.notifications_enabled ?? true)}
+            onChange={(event) => void toggleNotifications(event.target.checked)}
+          />
+        </label>
+      </Panel>
+      <Panel title="Account session">
+        <p className="text-sm leading-6 text-muted-foreground">
+          Your hostel profile, rooms, occupancy, photos, and bookings are stored securely on the SRI
+          SADAN server.
+        </p>
+        <Button variant="outline" className="mt-4 gap-2" onClick={() => void handleLogout()}>
+          <LogOut className="size-4" /> Log out of owner workspace
+        </Button>
+      </Panel>
+      <Panel title="Public property">
+        {data?.hostel_id ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="font-bold">{data.hostel_name}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{data.hostel_address}</p>
+              <p className="mt-1 text-xs capitalize text-muted-foreground">
+                Verification status: {data.verification_status}
+              </p>
+            </div>
+            {previewHref && (
+              <Button variant="secondary" asChild>
+                <a href={previewHref}>Preview public page</a>
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">No hostel submitted yet.</p>
+            <Button variant="secondary" asChild>
+              <Link to="/list-your-hostel">List your hostel</Link>
+            </Button>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}

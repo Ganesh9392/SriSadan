@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.git
+.pgdata/
+media/
+private_media/
+staticfiles/
+docs/
+*.log

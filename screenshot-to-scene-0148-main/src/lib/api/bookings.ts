@@ -1,0 +1,22 @@
+import { apiRequest } from "@/lib/api/client";
+import type { BookingDto, PaginatedResponse } from "@/lib/api/types";
+
+export async function createBookingEnquiry(payload: {
+  hostel_id: string;
+  room_sharing?: number | null;
+  room_type?: string;
+  notes?: string;
+}): Promise<BookingDto> {
+  return await apiRequest<BookingDto>("/api/v1/bookings/", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function listMyBookings(page = 1): Promise<PaginatedResponse<BookingDto>> {
+  return await apiRequest<PaginatedResponse<BookingDto>>(`/api/v1/bookings/my/?page=${page}`);
+}
+
+export async function getMyBooking(id: string): Promise<BookingDto> {
+  return await apiRequest<BookingDto>(`/api/v1/bookings/my/${encodeURIComponent(id)}/`);
+}

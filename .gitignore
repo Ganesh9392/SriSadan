@@ -1,0 +1,67 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Database
+.pgdata/
+*.sqlite3
+*.sqlite3-journal
+*.dump
+
+# Django generated files
+media/
+private_media/
+staticfiles/
+email_outbox/
+emails/
+
+# Frontend dependencies
+node_modules/
+
+# Frontend build output
+dist/
+build/
+.output/
+.nitro/
+.vite/
+.tanstack/
+coverage/
+
+# Testing artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+.coverage
+htmlcov/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.pid
+*.bak
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE settings
+.idea/
+.vscode/
+
+# Docker environment
+.env.docker
