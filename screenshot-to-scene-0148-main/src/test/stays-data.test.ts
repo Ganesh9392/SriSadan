@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { adjustOccupiedBeds, filterProperties, formatINR, type Property } from "@/lib/stays-data";
+import {
+  FACILITY_ITEMS,
+  GALLERY_CATEGORIES,
+  adjustOccupiedBeds,
+  filterProperties,
+  formatINR,
+  normalizeFacilityTitle,
+  normalizePhotoCategory,
+  type Property,
+} from "@/lib/stays-data";
 
 const SAMPLE_TEST_PROPERTIES: Property[] = [
   {
@@ -69,5 +78,35 @@ describe("hostel discovery and occupancy rules", () => {
     expect(adjustOccupiedBeds(3, 4, 1)).toBe(4);
     expect(adjustOccupiedBeds(4, 4, 1)).toBe(4);
     expect(adjustOccupiedBeds(0, 4, -1)).toBe(0);
+  });
+
+  it("exposes all 8 Round 3 photo categories and 9 supported facilities", () => {
+    expect(GALLERY_CATEGORIES).toEqual([
+      "All",
+      "Hostel Building",
+      "Rooms",
+      "Hall / Common Area",
+      "Balcony",
+      "Dining Area",
+      "CCTV Security",
+      "Washrooms",
+      "Terrace / Other Areas",
+    ]);
+    expect(normalizePhotoCategory("Hall")).toBe("Hall / Common Area");
+    expect(normalizePhotoCategory("Others")).toBe("Terrace / Other Areas");
+    expect(normalizePhotoCategory("CCTV Security")).toBe("CCTV Security");
+
+    expect(FACILITY_ITEMS.map((item) => item.title)).toEqual([
+      "Free Wi-Fi",
+      "Comfortable Rooms",
+      "Attached Bathroom",
+      "Food / Dining",
+      "Washing Machines",
+      "CCTV Security",
+      "Power Backup",
+      "RO Water",
+      "Common TV Hall",
+    ]);
+    expect(normalizeFacilityTitle("Delicious Food")).toBe("Food / Dining");
   });
 });

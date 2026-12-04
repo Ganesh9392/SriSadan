@@ -29,10 +29,12 @@ class VerificationStatus(models.TextChoices):
 class PhotoCategory(models.TextChoices):
     HOSTEL_BUILDING = "Hostel Building", "Hostel Building"
     ROOMS = "Rooms", "Rooms"
-    HALL = "Hall", "Hall"
+    HALL_COMMON_AREA = "Hall / Common Area", "Hall / Common Area"
     BALCONY = "Balcony", "Balcony"
     DINING_AREA = "Dining Area", "Dining Area"
-    OTHERS = "Others", "Others"
+    CCTV_SECURITY = "CCTV Security", "CCTV Security"
+    WASHROOMS = "Washrooms", "Washrooms"
+    TERRACE_OTHER_AREAS = "Terrace / Other Areas", "Terrace / Other Areas"
 
 
 def default_meal_timings() -> dict:
@@ -241,7 +243,11 @@ class FoodMenu(models.Model):
 class HostelPhoto(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     hostel = models.ForeignKey(Hostel, on_delete=models.CASCADE, related_name="photos")
-    category = models.CharField(max_length=30, choices=PhotoCategory.choices, default=PhotoCategory.OTHERS)
+    category = models.CharField(
+        max_length=30,
+        choices=PhotoCategory.choices,
+        default=PhotoCategory.TERRACE_OTHER_AREAS,
+    )
     title = models.CharField(max_length=150)
     image = models.ImageField(upload_to=hostel_gallery_upload_path)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -20,11 +20,37 @@ export const GALLERY_CATEGORIES: ("All" | PhotoCategory)[] = [
   "All",
   "Hostel Building",
   "Rooms",
-  "Hall",
+  "Hall / Common Area",
   "Balcony",
   "Dining Area",
-  "Others",
+  "CCTV Security",
+  "Washrooms",
+  "Terrace / Other Areas",
 ];
+
+const LEGACY_CATEGORY_MAP: Record<string, PhotoCategory> = {
+  Hall: "Hall / Common Area",
+  Others: "Terrace / Other Areas",
+};
+
+const VALID_PHOTO_CATEGORIES = new Set<string>(
+  GALLERY_CATEGORIES.filter((c): c is PhotoCategory => c !== "All"),
+);
+
+export function normalizePhotoCategory(category: string): PhotoCategory {
+  const mapped = LEGACY_CATEGORY_MAP[category];
+  if (mapped) {
+    return mapped;
+  }
+  if (VALID_PHOTO_CATEGORIES.has(category)) {
+    return category as PhotoCategory;
+  }
+  return "Terrace / Other Areas";
+}
+
+export function normalizeFacilityTitle(title: string): string {
+  return title === "Delicious Food" ? "Food / Dining" : title;
+}
 
 export const FACILITY_ITEMS = [
   {
@@ -43,7 +69,7 @@ export const FACILITY_ITEMS = [
     icon: "bath",
   },
   {
-    title: "Delicious Food",
+    title: "Food / Dining",
     description: "Fresh, homestyle meals prepared every day.",
     icon: "food",
   },

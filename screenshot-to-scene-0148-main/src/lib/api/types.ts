@@ -4,7 +4,14 @@ export type UserRole = "resident" | "owner" | "admin";
 export type VerificationStatus = "pending" | "approved" | "rejected" | "suspended";
 export type BookingStatus = "pending" | "confirmed" | "cancelled";
 export type PhotoCategory =
-  "Hostel Building" | "Rooms" | "Hall" | "Balcony" | "Dining Area" | "Others";
+  | "Hostel Building"
+  | "Rooms"
+  | "Hall / Common Area"
+  | "Balcony"
+  | "Dining Area"
+  | "CCTV Security"
+  | "Washrooms"
+  | "Terrace / Other Areas";
 
 export type Property = {
   id: string;

@@ -6,8 +6,11 @@ import {
   ArrowDownToLine,
   BedDouble,
   Check,
+  ChevronLeft,
   ChevronRight,
   CircleCheck,
+  Expand,
+  Image as ImageIcon,
   LogOut,
   Minus,
   Plus,
@@ -16,10 +19,22 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { getFacilityIcon } from "@/components/facility-icon";
 import { OwnerShell } from "@/components/owner-shell";
 import { ApiClientError, formatApiErrorMessage } from "@/lib/api/client";
 import {
@@ -57,6 +72,7 @@ import type {
   AccommodationType,
   BookingDto,
   FoodMenuDayDto,
+  HostelPhotoDto,
   PhotoCategory,
   VerificationStatus,
 } from "@/lib/api/types";
@@ -66,6 +82,8 @@ import {
   GALLERY_CATEGORIES,
   formatDisplayDate,
   formatINR,
+  normalizeFacilityTitle,
+  normalizePhotoCategory,
 } from "@/lib/stays-data";
 
 const SECTIONS = [
@@ -1521,10 +1539,13 @@ function FacilitiesManager() {
   });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (facQuery.data) {
-      setSelectedIds(facQuery.data.selected_ids);
+      setSelectedIds(Array.from(new Set(facQuery.data.selected_ids)));
     }
   }, [facQuery.data]);
 
@@ -1534,11 +1555,19 @@ function FacilitiesManager() {
   if (facQuery.isError && isHostelNotFoundError(facQuery.error)) {
     return <OnboardingRequiredCard />;
   }
+  if (facQuery.isError) {
+    return <p className="text-sm text-destructive">{formatApiErrorMessage(facQuery.error)}</p>;
+  }
 
   const catalog = facQuery.data?.catalog ?? [];
-  const selectedTitles = catalog.filter((c) => selectedIds.includes(c.id)).map((c) => c.title);
+  const serverIds = Array.from(new Set(facQuery.data?.selected_ids ?? []));
+  const selectedFacilities = catalog.filter((c) => selectedIds.includes(c.id));
+  const hasChanges =
+    selectedIds.length !== serverIds.length ||
+    selectedIds.some((id) => !serverIds.includes(id));
 
   const toggle = (id: string, checked: boolean) => {
+    setFeedback(null);
     setSelectedIds((prev) =>
       checked ? Array.from(new Set([...prev, id])) : prev.filter((item) => item !== id),
     );
@@ -1547,70 +1576,196 @@ function FacilitiesManager() {
   const handleSave = async () => {
     if (saving) return;
     setSaving(true);
+    setFeedback(null);
     try {
-      await updateOwnerFacilities(selectedIds);
+      const uniqueIds = Array.from(new Set(selectedIds));
+      await updateOwnerFacilities(uniqueIds);
       await queryClient.invalidateQueries({ queryKey: ["owner"] });
       await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel"] });
+      setFeedback({ type: "success", message: "Facilities saved." });
       toast.success("Facilities saved.");
     } catch (err) {
-      toast.error(formatApiErrorMessage(err));
+      const msg = formatApiErrorMessage(err, "Could not save facilities.");
+      setFeedback({ type: "error", message: msg });
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
+  const profile = profileQuery.data;
+  const previewHref = profile
+    ? profile.verification_status === "approved"
+      ? `/hostels/${profile.id}`
+      : `/hostels/${profile.id}?preview=owner`
+    : null;
+
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_0.65fr]">
-      <Panel title="Property facilities">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {catalog.map((item) => (
-            <label
-              key={item.id}
-              className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-4 hover:bg-muted"
-            >
-              <input
-                type="checkbox"
-                className="mt-1 size-4 accent-primary"
-                checked={selectedIds.includes(item.id)}
-                onChange={(event) => toggle(item.id, event.target.checked)}
-              />
-              <span>
-                <span className="block text-sm font-bold">{item.title}</span>
-                <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                  {item.description}
-                </span>
+      <Panel
+        title="Property facilities"
+        action={
+          catalog.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-sm bg-muted px-2.5 py-1 text-xs font-bold text-foreground">
+                {selectedFacilities.length} of {catalog.length} enabled
               </span>
-            </label>
-          ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saving || selectedFacilities.length === catalog.length}
+                onClick={() => {
+                  setFeedback(null);
+                  setSelectedIds(catalog.map((c) => c.id));
+                }}
+              >
+                Enable all
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={saving || selectedFacilities.length === 0}
+                onClick={() => {
+                  setFeedback(null);
+                  setSelectedIds([]);
+                }}
+              >
+                Clear all
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {feedback && (
+          <div
+            role={feedback.type === "error" ? "alert" : "status"}
+            className={`mb-4 rounded-md border px-4 py-3 text-sm font-semibold ${
+              feedback.type === "error"
+                ? "border-destructive/40 bg-destructive/10 text-destructive"
+                : "border-border bg-accent text-accent-foreground"
+            }`}
+          >
+            {feedback.message}
+          </div>
+        )}
+
+        {catalog.length === 0 ? (
+          <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            No supported facilities catalog is currently available from the server.
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {catalog.map((item) => {
+              const Icon = getFacilityIcon(item.icon);
+              const enabled = selectedIds.includes(item.id);
+              const displayTitle = normalizeFacilityTitle(item.title);
+              return (
+                <label
+                  key={item.id}
+                  className={`flex h-full cursor-pointer flex-col justify-between gap-3 rounded-lg border p-4 transition-colors ${
+                    enabled
+                      ? "border-primary/50 bg-page-tint shadow-soft"
+                      : "border-border bg-card opacity-85 hover:bg-muted/50 hover:opacity-100"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span
+                      className={`grid size-10 shrink-0 place-items-center rounded-md ${
+                        enabled
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] font-bold ${
+                          enabled
+                            ? "bg-accent text-accent-foreground"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {enabled && <Check className="size-3" aria-hidden="true" />}
+                        {enabled ? "Enabled" : "Disabled"}
+                      </span>
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={enabled}
+                        onChange={(event) => toggle(item.id, event.target.checked)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-sm font-bold text-foreground">{displayTitle}</span>
+                    <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                      {item.description}
+                    </span>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            disabled={saving || catalog.length === 0}
+            onClick={() => void handleSave()}
+          >
+            {saving ? "Saving..." : "Save facilities"}
+          </Button>
+          {hasChanges && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                setSelectedIds(serverIds);
+                setFeedback(null);
+              }}
+            >
+              Reset changes
+            </Button>
+          )}
         </div>
-        <Button
-          className="mt-5"
-          variant="secondary"
-          disabled={saving}
-          onClick={() => void handleSave()}
-        >
-          {saving ? "Saving..." : "Save facilities"}
-        </Button>
       </Panel>
       <Panel title="Public listing preview">
-        <div className="rounded-md bg-page-tint p-4">
-          <p className="text-sm font-bold">{profileQuery.data?.name ?? "Your hostel"}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{profileQuery.data?.address ?? ""}</p>
+        <div className="rounded-md border border-border bg-page-tint p-4">
+          <p className="text-sm font-bold text-foreground">{profile?.name ?? "Your hostel"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{profile?.address ?? ""}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {selectedTitles.length === 0 ? (
+            {selectedFacilities.length === 0 ? (
               <span className="text-xs text-muted-foreground">No facilities selected yet.</span>
             ) : (
-              selectedTitles.map((item) => (
-                <span key={item} className="rounded-sm bg-card px-2 py-1 text-xs text-foreground">
-                  {item}
-                </span>
-              ))
+              selectedFacilities.map((item) => {
+                const Icon = getFacilityIcon(item.icon);
+                return (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground"
+                  >
+                    <Icon className="size-3.5 text-primary" aria-hidden="true" />
+                    {normalizeFacilityTitle(item.title)}
+                  </span>
+                );
+              })
             )}
           </div>
         </div>
         <p className="mt-4 text-xs leading-5 text-muted-foreground">
-          Only selected facilities will appear in the public listing.
+          Only enabled facilities appear on your public hostel listing and verified search cards.
         </p>
+        {previewHref && (
+          <Button variant="outline" size="sm" className="mt-4" asChild>
+            <a href={previewHref}>Preview public page</a>
+          </Button>
+        )}
       </Panel>
     </div>
   );
@@ -1776,6 +1931,9 @@ function FoodManager() {
   );
 }
 
+const MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 function PhotosManager() {
   const queryClient = useQueryClient();
   const photosQuery = useQuery({
@@ -1785,7 +1943,28 @@ function PhotosManager() {
   });
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<PhotoCategory>("Hostel Building");
+  const [activeCategory, setActiveCategory] = useState<"All" | PhotoCategory>("All");
   const [uploading, setUploading] = useState(false);
+  const [uploadPreview, setUploadPreview] = useState<{
+    url: string;
+    title: string;
+    category: PhotoCategory;
+  } | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<HostelPhotoDto | null>(null);
+  const [photoToDelete, setPhotoToDelete] = useState<HostelPhotoDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!previewPhoto) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewPhoto(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [previewPhoto]);
 
   if (photosQuery.isLoading) {
     return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
@@ -1793,41 +1972,96 @@ function PhotosManager() {
   if (photosQuery.isError && isHostelNotFoundError(photosQuery.error)) {
     return <OnboardingRequiredCard />;
   }
+  if (photosQuery.isError) {
+    return <p className="text-sm text-destructive">{formatApiErrorMessage(photosQuery.error)}</p>;
+  }
 
   const photos = photosQuery.data?.results ?? [];
   const categoryOptions = GALLERY_CATEGORIES.filter((c): c is PhotoCategory => c !== "All");
+  const categoryCounts = photos.reduce<Record<string, number>>((acc, item) => {
+    const normalized = normalizePhotoCategory(item.category);
+    acc[normalized] = (acc[normalized] ?? 0) + 1;
+    return acc;
+  }, {});
+  const visiblePhotos = photos.filter(
+    (item) => activeCategory === "All" || normalizePhotoCategory(item.category) === activeCategory,
+  );
+
+  const previewIndex = previewPhoto
+    ? visiblePhotos.findIndex((item) => item.id === previewPhoto.id)
+    : -1;
+
+  const invalidatePhotoQueries = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["owner", "photos"] });
+    await queryClient.invalidateQueries({ queryKey: ["owner", "preview"] });
+    await queryClient.invalidateQueries({ queryKey: ["owner", "profile"] });
+    await queryClient.invalidateQueries({ queryKey: ["hostel", "photos"] });
+    await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+  };
 
   const handleUpload = async (file?: File) => {
     if (!file || uploading) return;
-    const resolvedTitle = title.trim() || file.name.replace(/\.[^/.]+$/, "");
+    if (file.type && !ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      toast.error("Please select a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
+      toast.error("Image file size must not exceed 5 MB.");
+      return;
+    }
+
+    const resolvedTitle = title.trim() || file.name.replace(/\.[^/.]+$/, "") || category;
+    const objectUrl =
+      typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "";
+    if (objectUrl) {
+      setUploadPreview({ url: objectUrl, title: resolvedTitle, category });
+    }
+
     setUploading(true);
     try {
       await uploadOwnerPhoto({ title: resolvedTitle, category, image: file });
       setTitle("");
-      await queryClient.invalidateQueries({ queryKey: ["owner", "photos"] });
-      await queryClient.invalidateQueries({ queryKey: ["hostel", "photos"] });
+      await invalidatePhotoQueries();
       toast.success("Photo uploaded to your gallery.");
     } catch (err) {
       toast.error(formatApiErrorMessage(err, "This photo could not be uploaded."));
     } finally {
+      if (objectUrl && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(objectUrl);
+      }
+      setUploadPreview(null);
       setUploading(false);
     }
   };
 
-  const handleDelete = async (photoId: string) => {
+  const handleConfirmDelete = async () => {
+    if (!photoToDelete || deleting) return;
+    setDeleting(true);
     try {
-      await deleteOwnerPhoto(photoId);
-      await queryClient.invalidateQueries({ queryKey: ["owner", "photos"] });
-      await queryClient.invalidateQueries({ queryKey: ["hostel", "photos"] });
+      await deleteOwnerPhoto(photoToDelete.id);
+      if (previewPhoto?.id === photoToDelete.id) {
+        setPreviewPhoto(null);
+      }
+      setPhotoToDelete(null);
+      await invalidatePhotoQueries();
       toast.success("Photo removed.");
     } catch (err) {
-      toast.error(formatApiErrorMessage(err));
+      toast.error(formatApiErrorMessage(err, "Could not remove photo."));
+    } finally {
+      setDeleting(false);
     }
   };
 
   return (
-    <Panel title="Listing gallery">
-      <div className="mb-5 grid gap-3 rounded-md border border-border bg-page-tint p-4 sm:grid-cols-[1fr_200px_auto] sm:items-end">
+    <Panel
+      title="Listing gallery"
+      action={
+        <span className="rounded-sm bg-muted px-2.5 py-1 text-xs font-bold text-foreground">
+          {photos.length} {photos.length === 1 ? "photo" : "photos"}
+        </span>
+      }
+    >
+      <div className="mb-5 grid gap-3 rounded-md border border-border bg-page-tint p-4 sm:grid-cols-[1fr_220px_auto] sm:items-end">
         <label className="grid gap-1 text-xs font-semibold">
           Photo title
           <Input
@@ -1851,7 +2085,7 @@ function PhotosManager() {
           </select>
         </label>
         <label className="inline-flex h-[2.85rem] cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
-          <Upload className="size-4" />
+          <Upload className="size-4" aria-hidden="true" />
           {uploading ? "Uploading..." : "Upload photo"}
           <input
             type="file"
@@ -1866,41 +2100,282 @@ function PhotosManager() {
         </label>
       </div>
 
-      {photos.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">
-          No photos uploaded yet. Upload bright, clear JPEG, PNG, or WebP images up to 5 MB.
-        </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {photos.map((photo) => (
-            <article
-              key={photo.id}
-              className="overflow-hidden rounded-md border border-border bg-card"
+      <div
+        className="mb-5 flex flex-wrap gap-2 border-b border-border pb-4"
+        role="tablist"
+        aria-label="Filter hostel photos by category"
+      >
+        {GALLERY_CATEGORIES.map((item) => {
+          const count = item === "All" ? photos.length : (categoryCounts[item] ?? 0);
+          const selected = activeCategory === item;
+          return (
+            <Button
+              key={item}
+              type="button"
+              size="sm"
+              role="tab"
+              aria-selected={selected}
+              variant={selected ? "default" : "outline"}
+              onClick={() => {
+                setActiveCategory(item);
+                if (item !== "All") {
+                  setCategory(item);
+                }
+              }}
             >
-              <div className="relative">
-                <img
-                  src={photo.image}
-                  alt={photo.title}
-                  className="aspect-[1.4] w-full object-cover"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="absolute right-2 top-2 bg-background/95"
-                  aria-label={`Remove photo ${photo.title}`}
-                  onClick={() => void handleDelete(photo.id)}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-              <div className="flex items-center justify-between px-3 py-2 text-xs">
-                <span className="font-semibold text-foreground">{photo.title}</span>
-                <span className="text-muted-foreground">{photo.category}</span>
-              </div>
-            </article>
-          ))}
+              <span>{item}</span>
+              <span
+                className={`ml-1.5 rounded-sm px-1.5 py-0.5 text-[11px] font-bold ${
+                  selected
+                    ? "bg-primary-foreground/15 text-primary-foreground"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {count}
+              </span>
+            </Button>
+          );
+        })}
+      </div>
+
+      {uploadPreview && (
+        <div className="mb-5 rounded-md border border-primary/40 bg-page-tint p-3">
+          <div className="flex items-center gap-3">
+            <img
+              src={uploadPreview.url}
+              alt={uploadPreview.title}
+              className="size-16 shrink-0 rounded-md object-cover"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-foreground">
+                Uploading “{uploadPreview.title}”
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{uploadPreview.category}</p>
+            </div>
+          </div>
         </div>
       )}
+
+      {photos.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border bg-card px-6 py-12 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
+            <ImageIcon className="size-6" aria-hidden="true" />
+          </span>
+          <h3 className="mt-4 text-base font-bold text-foreground">No hostel photos uploaded yet</h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-muted-foreground">
+            Upload real photographs of your Hostel Building, Rooms, Dining Area, Washrooms, and
+            common spaces (JPEG, PNG, or WebP up to 5 MB).
+          </p>
+        </div>
+      ) : visiblePhotos.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
+          <p className="text-sm font-bold text-foreground">No photos in {activeCategory} yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Use the upload bar above to add a photograph to {activeCategory}, or view all uploaded
+            photos.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => setActiveCategory("All")}
+          >
+            Show all photos
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visiblePhotos.map((photo) => {
+            const displayCategory = normalizePhotoCategory(photo.category);
+            const isBroken = Boolean(brokenIds[photo.id]);
+            return (
+              <article
+                key={photo.id}
+                className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-soft"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+                  {isBroken ? (
+                    <div className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+                      <ImageIcon className="size-7" aria-hidden="true" />
+                      <span>Preview unavailable</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="block size-full cursor-pointer p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                      aria-label={`Preview photo ${photo.title}`}
+                      onClick={() => setPreviewPhoto(photo)}
+                    >
+                      <img
+                        src={photo.image}
+                        alt={photo.title}
+                        className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        onError={() =>
+                          setBrokenIds((prev) => ({
+                            ...prev,
+                            [photo.id]: true,
+                          }))
+                        }
+                      />
+                    </button>
+                  )}
+                  <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-sm bg-background/95 px-2 py-0.5 text-[11px] font-bold text-foreground shadow-xs">
+                    {displayCategory}
+                  </span>
+                  <div className="absolute right-2.5 top-2.5 flex gap-1.5">
+                    {!isBroken && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-8 bg-background/95"
+                        aria-label={`Expand photo ${photo.title}`}
+                        onClick={() => setPreviewPhoto(photo)}
+                      >
+                        <Expand className="size-3.5" />
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-8 bg-background/95"
+                      aria-label={`Remove photo ${photo.title}`}
+                      onClick={() => setPhotoToDelete(photo)}
+                    >
+                      <Trash2 className="size-3.5 text-destructive" />
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-foreground">{photo.title}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {formatDisplayDate(photo.created_at)}
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-primary/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Photo preview: ${previewPhoto.title}`}
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="relative w-full max-w-4xl overflow-hidden rounded-lg border border-border bg-card p-3 shadow-soft sm:p-4"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-extrabold text-foreground">
+                  {previewPhoto.title}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {normalizePhotoCategory(previewPhoto.category)} ·{" "}
+                  {formatDisplayDate(previewPhoto.created_at)}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Close photo preview"
+                onClick={() => setPreviewPhoto(null)}
+              >
+                <X />
+              </Button>
+            </div>
+            <div className="relative overflow-hidden rounded-md bg-muted">
+              <img
+                src={previewPhoto.image}
+                alt={previewPhoto.title}
+                className="max-h-[70vh] w-full object-contain"
+              />
+            </div>
+            {visiblePhotos.length > 1 && previewIndex >= 0 && (
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const next =
+                      visiblePhotos[
+                        (previewIndex - 1 + visiblePhotos.length) % visiblePhotos.length
+                      ];
+                    if (next) setPreviewPhoto(next);
+                  }}
+                >
+                  <ChevronLeft className="size-4" /> Previous
+                </Button>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {previewIndex + 1} of {visiblePhotos.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const next = visiblePhotos[(previewIndex + 1) % visiblePhotos.length];
+                    if (next) setPreviewPhoto(next);
+                  }}
+                >
+                  Next <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <AlertDialog
+        open={Boolean(photoToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPhotoToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete hostel photo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to remove “{photoToDelete?.title}” (
+              {photoToDelete ? normalizePhotoCategory(photoToDelete.category) : ""})? This
+              photograph will also be removed from your public listing.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {photoToDelete && !brokenIds[photoToDelete.id] && (
+            <div className="overflow-hidden rounded-md border border-border bg-muted">
+              <img
+                src={photoToDelete.image}
+                alt={photoToDelete.title}
+                className="aspect-[16/9] max-h-44 w-full object-cover"
+              />
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                void handleConfirmDelete();
+              }}
+            >
+              {deleting ? "Deleting..." : "Delete photo"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Panel>
   );
 }

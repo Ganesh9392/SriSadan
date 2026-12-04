@@ -791,4 +791,412 @@ describe("Frontend API integration", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("Sri Sadan Executive Stay").length).toBeGreaterThanOrEqual(3);
   });
+
+  it("supports owner Hostel Photos upload, 8-category filtering, image preview, and delete confirmation", async () => {
+    let photosState = [
+      {
+        id: "p-1",
+        category: "Hostel Building",
+        title: "Front Elevation",
+        image: "/api/v1/hostels/media/hostels/h-1/gallery/front.jpg",
+        created_at: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "p-2",
+        category: "CCTV Security",
+        title: "Main Gate Camera",
+        image: "/api/v1/hostels/media/hostels/h-1/gallery/cctv.jpg",
+        created_at: "2026-12-03T00:00:00Z",
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "owner-jwt",
+            user: {
+              id: "o-1",
+              full_name: "Owner One",
+              email: "owner@example.com",
+              phone: "+919822222222",
+              role: "owner",
+              is_email_verified: true,
+              notifications_enabled: true,
+              has_hostel: true,
+              created_at: "2026-12-02T00:00:00Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/favorites/")) {
+        return new Response(JSON.stringify({ hostel_ids: [], results: [] }), { status: 200 });
+      }
+      if (url.includes("/api/v1/owner/dashboard/")) {
+        return new Response(
+          JSON.stringify({
+            hostel: { id: "h-1", name: "Owner Stay", verification_status: "approved" },
+            stats: {
+              total_rooms: 1,
+              total_floors: 1,
+              total_beds: 2,
+              filled_beds: 1,
+              available_beds: 1,
+              occupancy_percentage: 50,
+              pending_bookings_count: 0,
+            },
+            room_summaries: [],
+            todays_menu: null,
+            recent_updates: [],
+            recent_bookings: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/photos/") && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify({ results: photosState }), { status: 200 });
+      }
+      if (url.endsWith("/api/v1/owner/photos/") && init?.method === "POST") {
+        const formData = init.body as FormData;
+        const created = {
+          id: "p-3",
+          category: String(formData.get("category") ?? "Washrooms"),
+          title: String(formData.get("title") ?? "Clean Washroom"),
+          image: "/api/v1/hostels/media/hostels/h-1/gallery/washroom.png",
+          created_at: "2026-12-04T00:00:00Z",
+        };
+        photosState = [created, ...photosState];
+        return new Response(JSON.stringify(created), { status: 201 });
+      }
+      if (url.includes("/api/v1/owner/photos/") && init?.method === "DELETE") {
+        const id = url.split("/").filter(Boolean).pop();
+        photosState = photosState.filter((p) => p.id !== id);
+        return new Response(null, { status: 204 });
+      }
+      return new Response("{}", { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<OwnerPage section="photos" />);
+    expect(await screen.findByText("Front Elevation")).toBeInTheDocument();
+    expect(screen.getByText("Main Gate Camera")).toBeInTheDocument();
+
+    // All 8 categories + All tab exist
+    const tablist = screen.getByRole("tablist", { name: "Filter hostel photos by category" });
+    for (const categoryLabel of [
+      "All",
+      "Hostel Building",
+      "Rooms",
+      "Hall / Common Area",
+      "Balcony",
+      "Dining Area",
+      "CCTV Security",
+      "Washrooms",
+      "Terrace / Other Areas",
+    ]) {
+      expect(within(tablist).getByRole("tab", { name: new RegExp(categoryLabel) })).toBeInTheDocument();
+    }
+
+    // Category filtering
+    fireEvent.click(within(tablist).getByRole("tab", { name: /CCTV Security/ }));
+    expect(screen.getByText("Main Gate Camera")).toBeInTheDocument();
+    expect(screen.queryByText("Front Elevation")).not.toBeInTheDocument();
+
+    // Empty category state & reset
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Balcony/ }));
+    expect(screen.getByText("No photos in Balcony yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all photos" }));
+    expect(screen.getByText("Front Elevation")).toBeInTheDocument();
+
+    // Image preview lightbox
+    fireEvent.click(screen.getByRole("button", { name: "Preview photo Front Elevation" }));
+    expect(
+      screen.getByRole("dialog", { name: "Photo preview: Front Elevation" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close photo preview" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Photo preview: Front Elevation" }),
+    ).not.toBeInTheDocument();
+
+    // Upload new photo into Washrooms
+    fireEvent.change(screen.getByPlaceholderText("e.g. Sunlit twin room"), {
+      target: { value: "Attached Washroom" },
+    });
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Washrooms" },
+    });
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const pngFile = new File(["png-bytes"], "washroom.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    expect(await screen.findByText("Attached Washroom")).toBeInTheDocument();
+
+    // Delete with confirmation (cancel first, then confirm)
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo Front Elevation" }));
+    expect(await screen.findByText("Delete hostel photo?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Front Elevation")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo Front Elevation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete photo" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Front Elevation")).not.toBeInTheDocument();
+    });
+  });
+
+  it("displays owner Facilities cards with icons and enabled/disabled status and saves updates", async () => {
+    const catalog = [
+      { id: "f-1", slug: "free-wi-fi", title: "Free Wi-Fi", description: "Wi-Fi access", icon: "wifi", display_order: 1 },
+      { id: "f-2", slug: "comfortable-rooms", title: "Comfortable Rooms", description: "Bright rooms", icon: "bed", display_order: 2 },
+      { id: "f-3", slug: "attached-bathroom", title: "Attached Bathroom", description: "Private washrooms", icon: "bath", display_order: 3 },
+      { id: "f-4", slug: "delicious-food", title: "Food / Dining", description: "Daily meals", icon: "food", display_order: 4 },
+      { id: "f-5", slug: "washing-machines", title: "Washing Machines", description: "Laundry access", icon: "laundry", display_order: 5 },
+      { id: "f-6", slug: "cctv-security", title: "CCTV Security", description: "24x7 monitoring", icon: "camera", display_order: 6 },
+      { id: "f-7", slug: "power-backup", title: "Power Backup", description: "Backup generator", icon: "power", display_order: 7 },
+      { id: "f-8", slug: "ro-water", title: "RO Water", description: "Filtered water", icon: "water", display_order: 8 },
+      { id: "f-9", slug: "common-tv-hall", title: "Common TV Hall", description: "Shared lounge", icon: "tv", display_order: 9 },
+    ];
+    let selectedIds = ["f-1", "f-4"];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "owner-jwt",
+            user: {
+              id: "o-1",
+              full_name: "Owner One",
+              email: "owner@example.com",
+              phone: "+919822222222",
+              role: "owner",
+              is_email_verified: true,
+              notifications_enabled: true,
+              has_hostel: true,
+              created_at: "2026-12-02T00:00:00Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/favorites/")) {
+        return new Response(JSON.stringify({ hostel_ids: [], results: [] }), { status: 200 });
+      }
+      if (url.includes("/api/v1/owner/dashboard/")) {
+        return new Response(
+          JSON.stringify({
+            hostel: { id: "h-1", name: "Owner Stay", verification_status: "approved" },
+            stats: {
+              total_rooms: 1,
+              total_floors: 1,
+              total_beds: 2,
+              filled_beds: 1,
+              available_beds: 1,
+              occupancy_percentage: 50,
+              pending_bookings_count: 0,
+            },
+            room_summaries: [],
+            todays_menu: null,
+            recent_updates: [],
+            recent_bookings: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/profile/")) {
+        return new Response(
+          JSON.stringify({
+            id: "h-1",
+            name: "Owner Stay",
+            address: "12 Main Road, Bengaluru",
+            verification_status: "approved",
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/facilities/") && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            selected_ids: selectedIds,
+            facilities: catalog.filter((c) => selectedIds.includes(c.id)),
+            catalog,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/facilities/") && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        selectedIds = Array.from(new Set(body.facility_ids));
+        return new Response(
+          JSON.stringify({
+            selected_ids: selectedIds,
+            facilities: catalog.filter((c) => selectedIds.includes(c.id)),
+            catalog,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<OwnerPage section="facilities" />);
+    expect(await screen.findByText("2 of 9 enabled")).toBeInTheDocument();
+    expect(screen.getAllByText("Enabled").length).toBe(2);
+    expect(screen.getAllByText("Disabled").length).toBe(7);
+
+    // Enable CCTV Security (f-6)
+    const cctvCard = screen.getByText("CCTV Security").closest("label");
+    expect(cctvCard).not.toBeNull();
+    const cctvCheckbox = within(cctvCard!).getByRole("checkbox");
+    fireEvent.click(cctvCheckbox);
+
+    expect(screen.getByText("3 of 9 enabled")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save facilities" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Facilities saved.");
+    const putCall = fetchMock.mock.calls.find(
+      ([u, init]) => String(u).endsWith("/api/v1/owner/facilities/") && init?.method === "PUT",
+    );
+    expect(putCall).toBeDefined();
+    expect(JSON.parse(String(putCall?.[1]?.body)).facility_ids).toEqual(["f-1", "f-4", "f-6"]);
+  });
+
+  it("reflects updated facilities and 8-category photos on public hostel detail page", async () => {
+    const catalog = [
+      { id: "f-1", slug: "free-wi-fi", title: "Free Wi-Fi", description: "Wi-Fi access", icon: "wifi", display_order: 1 },
+      { id: "f-4", slug: "delicious-food", title: "Food / Dining", description: "Daily meals", icon: "food", display_order: 4 },
+      { id: "f-6", slug: "cctv-security", title: "CCTV Security", description: "24x7 monitoring", icon: "camera", display_order: 6 },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/auth/csrf/")) {
+          return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+        }
+        if (url.includes("/api/v1/auth/refresh/")) {
+          return new Response(JSON.stringify({ code: "token_invalid" }), { status: 401 });
+        }
+        if (url.includes("/api/v1/hostels/facilities-catalog/")) {
+          return new Response(JSON.stringify({ results: catalog }), { status: 200 });
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/")) {
+          return new Response(
+            JSON.stringify({
+              id: "h-1",
+              slug: "palm",
+              name: "Palm Residency",
+              city: "Bengaluru",
+              locality: "Indiranagar",
+              accommodation_type: "Co-Living",
+              rating: 4.8,
+              review_count: 3,
+              monthly_rent: "16500.00",
+              rooms_count: 1,
+              floors_count: 1,
+              total_beds: 2,
+              available_beds: 2,
+              has_lift: true,
+              cover_image: "",
+              description: "Bright stay",
+              facilities: ["Free Wi-Fi", "Food / Dining"],
+              address: "12 Main Road",
+              state: "KA",
+              district: "BLR",
+              pincode: "560038",
+              verification_status: "approved",
+              food_note: "",
+              meal_timings: { morning: "7-9", afternoon: "12-2", night: "7-9" },
+              facility_items: [catalog[0], catalog[1]],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/facilities/")) {
+          return new Response(JSON.stringify({ results: [catalog[0], catalog[1]] }), {
+            status: 200,
+          });
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/photos/")) {
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  id: "p-1",
+                  category: "CCTV Security",
+                  title: "Lobby CCTV",
+                  image: "/api/v1/hostels/media/hostels/h-1/gallery/lobby.jpg",
+                  created_at: "2026-12-03T00:00:00Z",
+                },
+                {
+                  id: "p-2",
+                  category: "Washrooms",
+                  title: "Clean Washroom",
+                  image: "/api/v1/hostels/media/hostels/h-1/gallery/bath.jpg",
+                  created_at: "2026-12-03T00:00:00Z",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/rooms/")) {
+          return new Response(JSON.stringify({ results: [], rooms: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/food-menu/")) {
+          return new Response(
+            JSON.stringify({
+              food_note: "",
+              meal_timings: { morning: "", afternoon: "", night: "" },
+              menu: [],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/v1/hostels/h-1/reviews/")) {
+          return new Response(
+            JSON.stringify({ count: 0, results: [], average_rating: 0, review_count: 0 }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    renderWithProviders(<SitePage page="detail" propertyId="h-1" />);
+    expect(await screen.findByText("Palm Residency")).toBeInTheDocument();
+    expect(await screen.findByText("Lobby CCTV")).toBeInTheDocument();
+    expect(screen.getByText("Food / Dining")).toBeInTheDocument();
+
+    // Facilities tab reflects enabled vs disabled items from live catalog
+    fireEvent.click(screen.getByRole("tab", { name: "Facilities" }));
+    const tabpanel = screen.getByRole("tabpanel");
+    expect(await within(tabpanel).findAllByText("Available")).toHaveLength(2);
+    expect(within(tabpanel).getByText("Not included")).toBeInTheDocument();
+
+    // Photos tab filters by new categories and opens lightbox
+    fireEvent.click(screen.getByRole("tab", { name: "Photos" }));
+    const tablist = await screen.findByRole("tablist", { name: "Filter hostel photos by category" });
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Washrooms/ }));
+    expect(screen.getByText("Clean Washroom")).toBeInTheDocument();
+    expect(screen.queryByText("Lobby CCTV")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open photo: Clean Washroom" }));
+    expect(
+      screen.getByRole("dialog", { name: "Larger photo: Clean Washroom" }),
+    ).toBeInTheDocument();
+  });
 });
