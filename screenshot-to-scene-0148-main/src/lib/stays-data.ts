@@ -1,6 +1,6 @@
-import type { AccommodationType, PhotoCategory, Property } from "@/lib/api/types";
+import type { AccommodationType, PhotoCategory, Property, StayDuration } from "@/lib/api/types";
 
-export type { AccommodationType, PhotoCategory, Property };
+export type { AccommodationType, PhotoCategory, Property, StayDuration };
 
 export type RoomListing = {
   id: string;
@@ -14,6 +14,7 @@ export type RoomListing = {
 };
 
 export const ACCOMMODATION_TYPES: AccommodationType[] = ["Boys", "Girls", "Co-Living"];
+export const STAY_DURATIONS: StayDuration[] = ["Monthly Stay", "Short Stay"];
 
 export const GALLERY_CATEGORIES: ("All" | PhotoCategory)[] = [
   "All",
@@ -73,12 +74,18 @@ export function filterProperties(
   properties: Property[],
   city: string,
   accommodation: AccommodationType | "Any",
+  stayDuration?: StayDuration,
 ) {
   const cityQuery = city.trim().toLocaleLowerCase();
   return properties.filter((property) => {
     const matchesCity = !cityQuery || property.city.toLocaleLowerCase().includes(cityQuery);
     const matchesType = accommodation === "Any" || property.accommodation === accommodation;
-    return matchesCity && matchesType;
+    const matchesDuration =
+      !stayDuration ||
+      (stayDuration === "Monthly Stay"
+        ? property.supportsMonthlyStay !== false
+        : Boolean(property.supportsShortStay));
+    return matchesCity && matchesType && matchesDuration;
   });
 }
 

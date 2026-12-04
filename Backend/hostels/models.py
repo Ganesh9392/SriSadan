@@ -14,6 +14,11 @@ class AccommodationType(models.TextChoices):
     CO_LIVING = "Co-Living", "Co-Living"
 
 
+class StayDuration(models.TextChoices):
+    MONTHLY = "Monthly Stay", "Monthly Stay"
+    SHORT = "Short Stay", "Short Stay"
+
+
 class VerificationStatus(models.TextChoices):
     PENDING = "pending", "Pending verification"
     APPROVED = "approved", "Approved"
@@ -100,6 +105,8 @@ class Hostel(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(Decimal("1.00"))],
     )
+    supports_monthly_stay = models.BooleanField(default=True, db_index=True)
+    supports_short_stay = models.BooleanField(default=False, db_index=True)
     description = models.TextField(blank=True)
     has_lift = models.BooleanField(default=False)
     cover_image = models.ImageField(upload_to=hostel_cover_upload_path, null=True, blank=True)

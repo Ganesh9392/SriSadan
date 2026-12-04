@@ -50,6 +50,8 @@ class HostelSummarySerializer(serializers.ModelSerializer):
             "rating",
             "review_count",
             "monthly_rent",
+            "supports_monthly_stay",
+            "supports_short_stay",
             "rooms_count",
             "floors_count",
             "total_beds",

@@ -173,6 +173,7 @@ class HostelAndOwnerTests(APITestCase):
             address="Financial District, Gachibowli, Hyderabad",
             accommodation_type=AccommodationType.GIRLS,
             starting_monthly_rent=Decimal("14000.00"),
+            supports_short_stay=True,
             verification_status=VerificationStatus.APPROVED,
             is_active=True,
         )
@@ -180,6 +181,14 @@ class HostelAndOwnerTests(APITestCase):
         res_city = self.client.get(reverse("hostel-list"), {"city": "Hyderabad", "accommodation": "Girls"})
         self.assertEqual(res_city.status_code, status.HTTP_200_OK)
         self.assertEqual([r["id"] for r in res_city.data["results"]], [str(h2.id)])
+
+        res_monthly = self.client.get(reverse("hostel-list"), {"stay_duration": "Monthly Stay"})
+        self.assertEqual(res_monthly.status_code, status.HTTP_200_OK)
+        self.assertEqual({r["id"] for r in res_monthly.data["results"]}, {str(h1.id), str(h2.id)})
+
+        res_short = self.client.get(reverse("hostel-list"), {"stay_duration": "Short Stay"})
+        self.assertEqual(res_short.status_code, status.HTTP_200_OK)
+        self.assertEqual([r["id"] for r in res_short.data["results"]], [str(h2.id)])
 
         res_sort_asc = self.client.get(reverse("hostel-list"), {"ordering": "monthly_rent"})
         self.assertEqual([r["id"] for r in res_sort_asc.data["results"]], [str(h1.id), str(h2.id)])

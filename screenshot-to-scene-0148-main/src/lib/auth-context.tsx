@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe, logoutAccount } from "@/lib/api/auth";
 import { refreshSession, registerUnauthorizedHandler, setAccessToken } from "@/lib/api/client";
 import { addFavorite, listFavorites, removeFavorite } from "@/lib/api/hostels";
-import type { AccommodationType, UserDto } from "@/lib/api/types";
+import type { AccommodationType, StayDuration, UserDto } from "@/lib/api/types";
 
 type AuthContextValue = {
   user: UserDto | null;
@@ -20,7 +20,12 @@ type AuthContextValue = {
   favoriteIds: string[];
   searchCity: string;
   searchType: AccommodationType | "Any";
-  setSearchFilters: (city: string, type: AccommodationType | "Any") => void;
+  searchDuration: StayDuration;
+  setSearchFilters: (
+    city: string,
+    type: AccommodationType | "Any",
+    duration?: StayDuration,
+  ) => void;
   setSession: (accessToken: string, user: UserDto) => void;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -35,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [searchCity, setSearchCity] = useState("");
   const [searchType, setSearchType] = useState<AccommodationType | "Any">("Any");
+  const [searchDuration, setSearchDuration] = useState<StayDuration>("Monthly Stay");
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
@@ -114,10 +120,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [favoriteIds, queryClient, user],
   );
 
-  const setSearchFilters = useCallback((city: string, type: AccommodationType | "Any") => {
-    setSearchCity(city);
-    setSearchType(type);
-  }, []);
+  const setSearchFilters = useCallback(
+    (city: string, type: AccommodationType | "Any", duration?: StayDuration) => {
+      setSearchCity(city);
+      setSearchType(type);
+      if (duration) {
+        setSearchDuration(duration);
+      }
+    },
+    [],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -127,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       favoriteIds,
       searchCity,
       searchType,
+      searchDuration,
       setSearchFilters,
       setSession,
       refreshUser,
@@ -139,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshUser,
       searchCity,
+      searchDuration,
       searchType,
       setSearchFilters,
       setSession,

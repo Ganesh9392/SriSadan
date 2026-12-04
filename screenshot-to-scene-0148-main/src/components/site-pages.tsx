@@ -56,6 +56,7 @@ import {
   type HostelPhotoDto,
   type ReviewDto,
   type RoomListingSummaryDto,
+  type StayDuration,
 } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -133,7 +134,7 @@ function PageIntro({
 
 function HomePage() {
   const navigate = useNavigate();
-  const { searchCity, searchType, setSearchFilters } = useAuth();
+  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
 
   const featuredQuery = useQuery({
     queryKey: ["hostels", "featured"],
@@ -143,8 +144,8 @@ function HomePage() {
 
   const featuredProperties = (featuredQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
 
-  const onSearch = (city: string, type: AccommodationType | "Any") => {
-    setSearchFilters(city, type);
+  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
+    setSearchFilters(city, type, duration);
     void navigate({ to: "/verified-listings" });
   };
 
@@ -152,7 +153,7 @@ function HomePage() {
     <>
       <section className="home-hero relative isolate min-h-[520px] border-b border-border">
         <div className="mx-auto flex min-h-[520px] max-w-7xl items-center px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <div className="w-full max-w-[670px]">
+          <div className="w-full max-w-[760px]">
             <div className="mb-5 inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-2 text-xs font-bold text-primary">
               <ShieldCheck className="size-4 text-brand-gold" /> Trusted stays across India
             </div>
@@ -161,12 +162,22 @@ function HomePage() {
               <br />
               Feel at Home.
             </h1>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button asChild>
+                <Link to="/login">Log in</Link>
+              </Button>
+            </div>
             <p className="mt-5 max-w-xl text-base leading-7 text-foreground sm:text-lg">
               Discover verified hostels and PGs across India, with the right room, everyday
               comforts, and a place to belong.
             </p>
-            <div className="mt-8 max-w-[720px]">
-              <SearchPanel initialCity={searchCity} initialType={searchType} onSearch={onSearch} />
+            <div className="mt-8 max-w-[760px]">
+              <SearchPanel
+                initialCity={searchCity}
+                initialType={searchType}
+                initialDuration={searchDuration}
+                onSearch={onSearch}
+              />
             </div>
             <p className="mt-3 text-xs font-medium text-muted-foreground">
               No booking fee · Real local stays · Monthly prices upfront
@@ -271,17 +282,18 @@ function HomePage() {
 }
 
 function ListingsPage() {
-  const { searchCity, searchType, setSearchFilters } = useAuth();
+  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
   const [sort, setSort] = useState<"recommended" | "price">("recommended");
   const [page, setPage] = useState(1);
 
   const ordering = sort === "price" ? "monthly_rent" : "-rating";
   const listingsQuery = useQuery({
-    queryKey: ["hostels", "list", searchCity, searchType, ordering, page],
+    queryKey: ["hostels", "list", searchCity, searchType, searchDuration, ordering, page],
     queryFn: () =>
       listHostels({
         city: searchCity,
         accommodation: searchType,
+        stayDuration: searchDuration,
         ordering,
         page,
         pageSize: 9,
@@ -292,8 +304,8 @@ function ListingsPage() {
   const properties = (listingsQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
   const totalCount = listingsQuery.data?.count ?? 0;
 
-  const onSearch = (city: string, type: AccommodationType | "Any") => {
-    setSearchFilters(city, type);
+  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
+    setSearchFilters(city, type, duration);
     setPage(1);
   };
 
@@ -306,9 +318,10 @@ function ListingsPage() {
       />
       <div className="mt-7 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
         <SearchPanel
-          key={`${searchCity}-${searchType}`}
+          key={`${searchCity}-${searchType}-${searchDuration}`}
           initialCity={searchCity}
           initialType={searchType}
+          initialDuration={searchDuration}
           onSearch={onSearch}
         />
         <label className="grid gap-1.5 text-xs font-bold text-muted-foreground">
@@ -404,7 +417,7 @@ function ListingsPage() {
             variant="outline"
             className="mt-5"
             onClick={() => {
-              setSearchFilters("", "Any");
+              setSearchFilters("", "Any", "Monthly Stay");
               setPage(1);
             }}
           >

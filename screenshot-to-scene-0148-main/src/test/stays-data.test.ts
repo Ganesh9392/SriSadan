@@ -20,6 +20,8 @@ const SAMPLE_TEST_PROPERTIES: Property[] = [
     image: "/images/sri-sadan-building.png",
     description: "Test property",
     facilities: ["Free Wi-Fi"],
+    supportsMonthlyStay: true,
+    supportsShortStay: true,
   },
   {
     id: "2",
@@ -39,6 +41,8 @@ const SAMPLE_TEST_PROPERTIES: Property[] = [
     image: "/images/sri-sadan-room.png",
     description: "Test boys property",
     facilities: ["Free Wi-Fi"],
+    supportsMonthlyStay: true,
+    supportsShortStay: false,
   },
 ];
 
@@ -46,6 +50,15 @@ describe("hostel discovery and occupancy rules", () => {
   it("filters stays by city and accommodation type together", () => {
     const results = filterProperties(SAMPLE_TEST_PROPERTIES, "Bengaluru", "Boys");
     expect(results.map((property) => property.id)).toEqual(["2"]);
+  });
+
+  it("filters stays by stay duration", () => {
+    expect(
+      filterProperties(SAMPLE_TEST_PROPERTIES, "Bengaluru", "Any", "Monthly Stay").map((p) => p.id),
+    ).toEqual(["1", "2"]);
+    expect(
+      filterProperties(SAMPLE_TEST_PROPERTIES, "Bengaluru", "Any", "Short Stay").map((p) => p.id),
+    ).toEqual(["1"]);
   });
 
   it("shows Indian currency for monthly rents", () => {

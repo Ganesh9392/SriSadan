@@ -104,6 +104,117 @@ describe("Frontend API integration", () => {
     renderWithProviders(<SitePage page="home" />);
     expect(await screen.findByText("Safa Women's Living")).toBeInTheDocument();
     expect(screen.getByText("₹11,500")).toBeInTheDocument();
+
+    const heroHeading = screen.getByRole("heading", { name: /Find Your Stay\.\s*Feel at Home\./i });
+    const heroSection = heroHeading.closest("section");
+    expect(heroSection).not.toBeNull();
+    const loginLinks = screen.getAllByRole("link", { name: "Log in" });
+    const heroLoginLink = loginLinks.find((link) => heroSection?.contains(link));
+    expect(heroLoginLink).toBeDefined();
+    expect(heroLoginLink).toHaveAttribute("href", "/login");
+    expect(
+      heroHeading.compareDocumentPosition(heroLoginLink!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("renders Stay Duration options and passes selected duration, city, and accommodation in search requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(JSON.stringify({ code: "token_invalid", message: "No session" }), {
+          status: 401,
+        });
+      }
+      if (url.includes("/api/v1/hostels/cities/")) {
+        return new Response(JSON.stringify({ cities: ["Bengaluru", "Hyderabad"] }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/v1/hostels/featured/")) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      }
+      if (url.includes("/api/v1/hostels/")) {
+        return new Response(JSON.stringify({ count: 0, next: null, previous: null, results: [] }), {
+          status: 200,
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <SitePage page="home" />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    const citySelect = await screen.findByLabelText("Choose a city");
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Hyderabad" })).toBeInTheDocument();
+    });
+    const typeSelect = screen.getByLabelText("Choose accommodation type");
+    const durationSelect = screen.getByLabelText("Choose stay duration") as HTMLSelectElement;
+
+    expect(Array.from(durationSelect.options).map((o) => o.value)).toEqual([
+      "Monthly Stay",
+      "Short Stay",
+    ]);
+    expect(durationSelect.value).toBe("Monthly Stay");
+
+    // Verify order in DOM: City -> Accommodation -> Stay Duration -> Search button
+    const form = durationSelect.closest("form");
+    expect(form).not.toBeNull();
+    const controls = Array.from(form?.querySelectorAll("select, button[type='submit']") ?? []);
+    expect(controls.map((el) => el.getAttribute("name") ?? "submit")).toEqual([
+      "city",
+      "type",
+      "duration",
+      "submit",
+    ]);
+
+    fireEvent.change(citySelect, { target: { value: "Hyderabad" } });
+    fireEvent.change(typeSelect, { target: { value: "Girls" } });
+    fireEvent.change(durationSelect, { target: { value: "Short Stay" } });
+    expect(durationSelect.value).toBe("Short Stay");
+
+    fireEvent.submit(form!);
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/verified-listings" });
+    });
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <SitePage page="listings" />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    // Search state from homepage is preserved and sent directly to /api/v1/hostels/
+    const listingsDuration = (await screen.findByLabelText(
+      "Choose stay duration",
+    )) as HTMLSelectElement;
+    expect(listingsDuration.value).toBe("Short Stay");
+
+    await waitFor(() => {
+      const searchCall = fetchMock.mock.calls.find(([u]) => {
+        const s = String(u);
+        return s.includes("/api/v1/hostels/?") && s.includes("stay_duration=Short+Stay");
+      });
+      expect(searchCall).toBeDefined();
+      const calledUrl = String(searchCall?.[0]);
+      expect(calledUrl).toContain("city=Hyderabad");
+      expect(calledUrl).toContain("accommodation=Girls");
+      expect(calledUrl).toContain("stay_duration=Short+Stay");
+    });
   });
 
   it("shows backend unavailability error on verified listings when server is unreachable", async () => {

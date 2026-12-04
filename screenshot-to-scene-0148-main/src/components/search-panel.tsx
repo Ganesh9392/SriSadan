@@ -1,17 +1,24 @@
-import { MapPin, Search, Users } from "lucide-react";
+import { CalendarDays, MapPin, Search, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { getHostelCities } from "@/lib/api/hostels";
-import { ACCOMMODATION_TYPES, type AccommodationType } from "@/lib/stays-data";
+import {
+  ACCOMMODATION_TYPES,
+  STAY_DURATIONS,
+  type AccommodationType,
+  type StayDuration,
+} from "@/lib/stays-data";
 
 export function SearchPanel({
   initialCity = "",
   initialType = "Any",
+  initialDuration = "Monthly Stay",
   onSearch,
 }: {
   initialCity?: string;
   initialType?: AccommodationType | "Any";
-  onSearch: (city: string, type: AccommodationType | "Any") => void;
+  initialDuration?: StayDuration;
+  onSearch: (city: string, type: AccommodationType | "Any", duration: StayDuration) => void;
 }) {
   const citiesQuery = useQuery({
     queryKey: ["hostel-cities"],
@@ -25,16 +32,19 @@ export function SearchPanel({
 
   return (
     <form
-      className="grid gap-3 rounded-lg border border-border bg-card p-3 shadow-soft sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-4"
+      className="grid gap-3 rounded-lg border border-border bg-card p-3 shadow-soft sm:grid-cols-2 sm:items-end sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const city = String(data.get("city") ?? "");
         const value = String(data.get("type") ?? "Any");
-        onSearch(city, value === "Any" ? "Any" : (value as AccommodationType));
+        const rawDuration = String(data.get("duration") ?? "Monthly Stay");
+        const duration: StayDuration =
+          rawDuration === "Short Stay" ? "Short Stay" : "Monthly Stay";
+        onSearch(city, value === "Any" ? "Any" : (value as AccommodationType), duration);
       }}
     >
-      <label className="grid gap-1.5">
+      <label className="grid min-w-0 gap-1.5">
         <span className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
           <MapPin className="size-4 text-brand-gold" /> City
         </span>
@@ -52,7 +62,7 @@ export function SearchPanel({
           ))}
         </select>
       </label>
-      <label className="grid gap-1.5">
+      <label className="grid min-w-0 gap-1.5">
         <span className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
           <Users className="size-4 text-brand-gold" /> Accommodation
         </span>
@@ -70,7 +80,24 @@ export function SearchPanel({
           ))}
         </select>
       </label>
-      <Button type="submit" className="h-[2.85rem] gap-2 px-6">
+      <label className="grid min-w-0 gap-1.5">
+        <span className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
+          <CalendarDays className="size-4 text-brand-gold" /> Stay Duration
+        </span>
+        <select
+          className="form-control"
+          name="duration"
+          defaultValue={initialDuration}
+          aria-label="Choose stay duration"
+        >
+          {STAY_DURATIONS.map((duration) => (
+            <option key={duration} value={duration}>
+              {duration}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Button type="submit" className="h-[2.85rem] w-full gap-2 px-6 lg:w-auto">
         <Search aria-hidden="true" /> Search stays
       </Button>
     </form>
