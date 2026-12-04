@@ -184,6 +184,8 @@ class OwnerHostelProfileSerializer(serializers.ModelSerializer):
             "accommodation_type",
             "starting_monthly_rent",
             "effective_monthly_rent",
+            "supports_monthly_stay",
+            "supports_short_stay",
             "has_lift",
             "cover_image",
             "verification_status",

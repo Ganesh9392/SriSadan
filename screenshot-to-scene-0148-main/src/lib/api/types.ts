@@ -210,6 +210,8 @@ export type OwnerHostelProfileDto = {
   accommodation_type: AccommodationType;
   starting_monthly_rent: string;
   effective_monthly_rent: string;
+  supports_monthly_stay?: boolean;
+  supports_short_stay?: boolean;
   has_lift: boolean;
   cover_image: string;
   verification_status: VerificationStatus;

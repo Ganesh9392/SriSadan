@@ -128,12 +128,13 @@ class HostelAndOwnerTests(APITestCase):
         self.client.force_authenticate(user=self.owner1)
         non_sens = self.client.patch(
             reverse("owner-profile"),
-            {"description": "Calm and welcoming PG stay."},
+            {"description": "Calm and welcoming PG stay.", "supports_short_stay": True},
             format="json",
         )
         self.assertEqual(non_sens.status_code, status.HTTP_200_OK)
         self.assertFalse(non_sens.data["reverification_triggered"])
         self.assertEqual(non_sens.data["verification_status"], "approved")
+        self.assertTrue(non_sens.data["supports_short_stay"])
 
         # Sensitive identity/address update resets to pending verification
         sens = self.client.patch(

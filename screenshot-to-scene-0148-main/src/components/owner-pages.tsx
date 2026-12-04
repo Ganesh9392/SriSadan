@@ -93,7 +93,7 @@ const SECTION_INFO: Record<OwnerSection, { nav: string; title: string; descripti
   profile: {
     nav: "Hostel Profile",
     title: "Hostel profile",
-    description: "Keep the details residents see accurate and up to date.",
+    description: "View your hostel's basic, building, and location details.",
   },
   rooms: {
     nav: "Rooms & Floors",
@@ -141,9 +141,9 @@ const SECTION_INFO: Record<OwnerSection, { nav: string; title: string; descripti
     description: "Review a snapshot of rooms, beds, and enquiries.",
   },
   settings: {
-    nav: "Settings",
-    title: "Settings",
-    description: "Adjust the preferences for your owner workspace.",
+    nav: "Update",
+    title: "Update",
+    description: "Update your hostel details, features, photos, and workspace preferences.",
   },
 };
 
@@ -218,7 +218,7 @@ function OwnerContent({ section }: { section: OwnerSection }) {
     case "dashboard":
       return <Dashboard />;
     case "profile":
-      return <ProfileEditor />;
+      return <HostelProfileView />;
     case "rooms":
       return <RoomsManager />;
     case "beds":
@@ -238,7 +238,7 @@ function OwnerContent({ section }: { section: OwnerSection }) {
     case "reports":
       return <Reports />;
     case "settings":
-      return <SettingsPage />;
+      return <UpdatePage />;
   }
 }
 
@@ -470,7 +470,88 @@ function Dashboard() {
   );
 }
 
-function ProfileEditor() {
+function ProfileDetailField({
+  label,
+  value,
+  fullWidth = false,
+}: {
+  label: string;
+  value: string | number;
+  fullWidth?: boolean;
+}) {
+  return (
+    <div className={`rounded-md bg-muted p-3 ${fullWidth ? "sm:col-span-2" : ""}`}>
+      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+      <p className="mt-1 whitespace-pre-line text-sm font-semibold text-foreground">{value}</p>
+    </div>
+  );
+}
+
+function HostelProfileView() {
+  const profileQuery = useQuery({
+    queryKey: ["owner", "profile"],
+    queryFn: getOwnerProfile,
+    retry: false,
+  });
+
+  if (profileQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />;
+  }
+  if (profileQuery.isError) {
+    if (isHostelNotFoundError(profileQuery.error)) return <OnboardingRequiredCard />;
+    return <p className="text-sm text-destructive">{formatApiErrorMessage(profileQuery.error)}</p>;
+  }
+  const profile = profileQuery.data;
+  if (!profile) return null;
+
+  return (
+    <div className="space-y-5">
+      <Panel title="Basic Information">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ProfileDetailField label="Hostel Name" value={profile.name} />
+          <ProfileDetailField label="Contact Number" value={profile.contact_phone} />
+          <ProfileDetailField
+            label="Email ID"
+            value={profile.contact_email || "Not provided"}
+          />
+          <ProfileDetailField label="Address" value={profile.address} />
+          <ProfileDetailField
+            label="Description"
+            value={profile.description || "No description provided."}
+            fullWidth
+          />
+        </div>
+      </Panel>
+
+      <Panel title="Building Information">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            { label: "Total Floors", value: profile.floors_count },
+            { label: "Total Rooms", value: profile.rooms_count },
+            { label: "Total Beds", value: profile.total_beds },
+          ].map((item) => (
+            <div key={item.label} className="rounded-md bg-muted p-4">
+              <p className="text-xs font-semibold text-muted-foreground">{item.label}</p>
+              <p className="mt-1 text-2xl font-extrabold text-foreground">{item.value}</p>
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Location Details">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ProfileDetailField label="State" value={profile.state || "Not provided"} />
+          <ProfileDetailField label="District" value={profile.district || "Not provided"} />
+          <ProfileDetailField label="Pincode" value={profile.pincode || "Not provided"} />
+          <ProfileDetailField label="City" value={profile.city} />
+          <ProfileDetailField label="Locality" value={profile.locality} />
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function HostelUpdateEditor() {
   const queryClient = useQueryClient();
   const profileQuery = useQuery({
     queryKey: ["owner", "profile"],
@@ -492,10 +573,15 @@ function ProfileEditor() {
     pincode: "",
     accommodation_type: "Co-Living" as AccommodationType,
     starting_monthly_rent: "",
+    supports_monthly_stay: true,
+    supports_short_stay: false,
     has_lift: false,
   });
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     const p = profileQuery.data;
@@ -514,6 +600,8 @@ function ProfileEditor() {
       pincode: p.pincode,
       accommodation_type: p.accommodation_type,
       starting_monthly_rent: String(Math.round(Number(p.starting_monthly_rent || 0))),
+      supports_monthly_stay: p.supports_monthly_stay ?? true,
+      supports_short_stay: p.supports_short_stay ?? false,
       has_lift: p.has_lift,
     });
   }, [profileQuery.data]);
@@ -532,17 +620,26 @@ function ProfileEditor() {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
+    setFeedback(null);
     try {
       const updated = await updateOwnerProfile(form);
       await queryClient.invalidateQueries({ queryKey: ["owner"] });
       await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel-cities"] });
+      const msg = updated.reverification_triggered
+        ? "Hostel details updated. Changes to key property details triggered re-verification."
+        : "Hostel details saved.";
+      setFeedback({ type: "success", message: msg });
       if (updated.reverification_triggered) {
-        toast("Hostel profile updated. Changes to key property details triggered re-verification.");
+        toast(msg);
       } else {
-        toast.success("Hostel profile saved.");
+        toast.success(msg);
       }
     } catch (err) {
-      toast.error(formatApiErrorMessage(err, "Could not save hostel profile."));
+      const errMsg = formatApiErrorMessage(err, "Could not save hostel details.");
+      setFeedback({ type: "error", message: errMsg });
+      toast.error(errMsg);
     } finally {
       setSaving(false);
     }
@@ -551,13 +648,18 @@ function ProfileEditor() {
   const handleCoverUpload = async (file?: File) => {
     if (!file || uploadingCover) return;
     setUploadingCover(true);
+    setFeedback(null);
     try {
       await uploadOwnerCoverImage(file);
       await queryClient.invalidateQueries({ queryKey: ["owner"] });
       await queryClient.invalidateQueries({ queryKey: ["hostels"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel"] });
+      setFeedback({ type: "success", message: "Cover photo updated." });
       toast.success("Cover photo updated.");
     } catch (err) {
-      toast.error(formatApiErrorMessage(err, "This photo could not be uploaded."));
+      const errMsg = formatApiErrorMessage(err, "This photo could not be uploaded.");
+      setFeedback({ type: "error", message: errMsg });
+      toast.error(errMsg);
     } finally {
       setUploadingCover(false);
     }
@@ -575,95 +677,200 @@ function ProfileEditor() {
         rejectionReason={profile.rejection_reason}
       />
       <div className="grid gap-5 xl:grid-cols-[1fr_0.7fr]">
-        <Panel title="Basic information">
-          <form className="space-y-4" onSubmit={(event) => void handleSave(event)}>
-            <div className="grid gap-4 sm:grid-cols-2">
+        <Panel title="Basic Information, Contact & Location">
+          <form className="space-y-6" onSubmit={(event) => void handleSave(event)}>
+            {feedback && (
+              <div
+                role={feedback.type === "error" ? "alert" : "status"}
+                className={`rounded-md border px-4 py-3 text-sm font-semibold ${
+                  feedback.type === "error"
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-border bg-accent text-accent-foreground"
+                }`}
+              >
+                {feedback.message}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-muted-foreground">
+                Basic Information
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Hostel name
+                  <Input
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Accommodation type
+                  <select
+                    className="form-control"
+                    value={form.accommodation_type}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        accommodation_type: e.target.value as AccommodationType,
+                      }))
+                    }
+                  >
+                    {ACCOMMODATION_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Starting monthly rent (INR)
+                  <Input
+                    type="number"
+                    min="1"
+                    required
+                    value={form.starting_monthly_rent}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, starting_monthly_rent: e.target.value }))
+                    }
+                  />
+                </label>
+                <div className="grid gap-1.5 text-sm font-semibold">
+                  <span>Stay durations offered</span>
+                  <div className="flex flex-wrap gap-4 pt-2">
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={form.supports_monthly_stay}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, supports_monthly_stay: e.target.checked }))
+                        }
+                      />
+                      Monthly Stay
+                    </label>
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={form.supports_short_stay}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, supports_short_stay: e.target.checked }))
+                        }
+                      />
+                      Short Stay
+                    </label>
+                  </div>
+                </div>
+              </div>
               <label className="grid gap-1.5 text-sm font-semibold">
-                Hostel name
-                <Input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Contact number
-                <Input
-                  required
-                  value={form.contact_phone}
-                  onChange={(e) => setForm((f) => ({ ...f, contact_phone: e.target.value }))}
+                Description
+                <Textarea
+                  className="min-h-28"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                 />
               </label>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Hostel contact email
-                <Input
-                  type="email"
-                  value={form.contact_email}
-                  onChange={(e) => setForm((f) => ({ ...f, contact_email: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Owner contact name
-                <Input
-                  required
-                  value={form.owner_contact_name}
-                  onChange={(e) => setForm((f) => ({ ...f, owner_contact_name: e.target.value }))}
-                />
-              </label>
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-muted-foreground">
+                Contact Details
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Owner contact name
+                  <Input
+                    required
+                    value={form.owner_contact_name}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, owner_contact_name: e.target.value }))
+                    }
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Contact number
+                  <Input
+                    required
+                    value={form.contact_phone}
+                    onChange={(e) => setForm((f) => ({ ...f, contact_phone: e.target.value }))}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Hostel contact email
+                  <Input
+                    type="email"
+                    value={form.contact_email}
+                    onChange={(e) => setForm((f) => ({ ...f, contact_email: e.target.value }))}
+                  />
+                </label>
+              </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-muted-foreground">
+                Location Details
+              </h3>
               <label className="grid gap-1.5 text-sm font-semibold">
-                City
-                <Input
+                Complete address
+                <Textarea
                   required
-                  value={form.city}
-                  onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  minLength={10}
+                  value={form.address}
+                  onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 />
               </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Locality / area
-                <Input
-                  required
-                  value={form.locality}
-                  onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Accommodation type
-                <select
-                  className="form-control"
-                  value={form.accommodation_type}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      accommodation_type: e.target.value as AccommodationType,
-                    }))
-                  }
-                >
-                  {ACCOMMODATION_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  City
+                  <Input
+                    required
+                    value={form.city}
+                    onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Locality / area
+                  <Input
+                    required
+                    value={form.locality}
+                    onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
+                  />
+                </label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  State
+                  <Input
+                    value={form.state}
+                    onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  District
+                  <Input
+                    value={form.district}
+                    onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Pincode
+                  <Input
+                    value={form.pincode}
+                    onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))}
+                  />
+                </label>
+              </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Starting monthly rent (INR)
-                <Input
-                  type="number"
-                  min="1"
-                  required
-                  value={form.starting_monthly_rent}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, starting_monthly_rent: e.target.value }))
-                  }
-                />
-              </label>
-              <label className="flex items-center gap-2 pt-6 text-sm font-semibold">
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.08em] text-muted-foreground">
+                Building & Cover Photo
+              </h3>
+              <label className="flex items-center gap-2 text-sm font-semibold">
                 <input
                   type="checkbox"
                   className="size-4 accent-primary"
@@ -672,63 +879,24 @@ function ProfileEditor() {
                 />
                 Lift / elevator available
               </label>
-            </div>
-            <label className="grid gap-1.5 text-sm font-semibold">
-              Complete address
-              <Textarea
-                required
-                minLength={10}
-                value={form.address}
-                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-              />
-            </label>
-            <label className="grid gap-1.5 text-sm font-semibold">
-              Description
-              <Textarea
-                className="min-h-28"
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              />
-            </label>
-            <div className="grid gap-4 sm:grid-cols-3">
               <label className="grid gap-1.5 text-sm font-semibold">
-                State
+                Change cover photo
                 <Input
-                  value={form.state}
-                  onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                District
-                <Input
-                  value={form.district}
-                  onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Pincode
-                <Input
-                  value={form.pincode}
-                  onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value }))}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={uploadingCover}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    void handleCoverUpload(file);
+                    event.currentTarget.value = "";
+                  }}
                 />
               </label>
             </div>
-            <label className="grid gap-1.5 text-sm font-semibold">
-              Change cover photo
-              <Input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={uploadingCover}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  void handleCoverUpload(file);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
+
             <div className="flex flex-wrap gap-3">
               <Button type="submit" variant="secondary" disabled={saving}>
-                {saving ? "Saving..." : "Save profile"}
+                {saving ? "Saving..." : "Save hostel details"}
               </Button>
               <Button type="button" variant="outline" asChild>
                 <a href={previewUrl}>Preview public page</a>
@@ -747,12 +915,12 @@ function ProfileEditor() {
               Use a bright, clear JPEG, PNG, or WebP photo up to 5 MB.
             </p>
           </Panel>
-          <Panel title="Building summary">
+          <Panel title="Building Information">
             <div className="grid grid-cols-3 gap-3">
               {[
-                { label: "Floors", value: profile.floors_count },
-                { label: "Rooms", value: profile.rooms_count },
-                { label: "Beds", value: profile.total_beds },
+                { label: "Total Floors", value: profile.floors_count },
+                { label: "Total Rooms", value: profile.rooms_count },
+                { label: "Total Beds", value: profile.total_beds },
               ].map((item) => (
                 <div key={item.label} className="rounded-md bg-muted p-3">
                   <p className="text-xs text-muted-foreground">{item.label}</p>
@@ -761,7 +929,7 @@ function ProfileEditor() {
               ))}
             </div>
             <Link to="/owner/rooms" className="mt-4 inline-block text-sm font-bold text-primary">
-              Manage rooms and floors <ChevronRight className="inline size-4" />
+              Open full Rooms & Floors page <ChevronRight className="inline size-4" />
             </Link>
           </Panel>
         </div>
@@ -2189,10 +2357,10 @@ function Reports() {
   );
 }
 
-function SettingsPage() {
+function UpdatePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { logout, refreshUser } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const settingsQuery = useQuery({
     queryKey: ["owner", "settings"],
     queryFn: getOwnerSettings,
@@ -2234,58 +2402,97 @@ function SettingsPage() {
     : null;
 
   return (
-    <div className="max-w-3xl space-y-5">
-      <Panel title="Notifications">
-        <label className="flex cursor-pointer items-center justify-between gap-4">
-          <span>
-            <span className="block text-sm font-bold">Booking notifications</span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Show a dashboard alert when new booking enquiries arrive.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            className="size-5 accent-primary"
-            disabled={updating}
-            checked={Boolean(data?.notifications_enabled ?? true)}
-            onChange={(event) => void toggleNotifications(event.target.checked)}
-          />
-        </label>
-      </Panel>
-      <Panel title="Account session">
-        <p className="text-sm leading-6 text-muted-foreground">
-          Your hostel profile, rooms, occupancy, photos, and bookings are stored securely on the SRI
-          SADAN server.
-        </p>
-        <Button variant="outline" className="mt-4 gap-2" onClick={() => void handleLogout()}>
-          <LogOut className="size-4" /> Log out of owner workspace
-        </Button>
-      </Panel>
-      <Panel title="Public property">
-        {data?.hostel_id ? (
-          <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-8">
+      {user && !user.has_hostel ? (
+        <OnboardingRequiredCard />
+      ) : (
+        <>
+          <HostelUpdateEditor />
+          <div className="space-y-3 border-t border-border pt-6">
             <div>
-              <p className="font-bold">{data.hostel_name}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{data.hostel_address}</p>
-              <p className="mt-1 text-xs capitalize text-muted-foreground">
-                Verification status: {data.verification_status}
+              <h2 className="text-xl font-extrabold text-foreground">
+                Building Information (Floors & Rooms)
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Add or update floors, rooms, capacity, and monthly rents.
               </p>
             </div>
-            {previewHref && (
+            <RoomsManager />
+          </div>
+          <div className="space-y-3 border-t border-border pt-6">
+            <div>
+              <h2 className="text-xl font-extrabold text-foreground">Hostel Features</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Select amenities available at your property.
+              </p>
+            </div>
+            <FacilitiesManager />
+          </div>
+          <div className="space-y-3 border-t border-border pt-6">
+            <div>
+              <h2 className="text-xl font-extrabold text-foreground">Gallery Photos</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Upload or remove photos shown on your public listing.
+              </p>
+            </div>
+            <PhotosManager />
+          </div>
+        </>
+      )}
+
+      <div className="max-w-3xl space-y-5 border-t border-border pt-6">
+        <Panel title="Notifications">
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span>
+              <span className="block text-sm font-bold">Booking notifications</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Show a dashboard alert when new booking enquiries arrive.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              disabled={updating}
+              checked={Boolean(data?.notifications_enabled ?? true)}
+              onChange={(event) => void toggleNotifications(event.target.checked)}
+            />
+          </label>
+        </Panel>
+        <Panel title="Account session">
+          <p className="text-sm leading-6 text-muted-foreground">
+            Your hostel profile, rooms, occupancy, photos, and bookings are stored securely on the
+            SRI SADAN server.
+          </p>
+          <Button variant="outline" className="mt-4 gap-2" onClick={() => void handleLogout()}>
+            <LogOut className="size-4" /> Log out of owner workspace
+          </Button>
+        </Panel>
+        <Panel title="Public property">
+          {data?.hostel_id ? (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="font-bold">{data.hostel_name}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{data.hostel_address}</p>
+                <p className="mt-1 text-xs capitalize text-muted-foreground">
+                  Verification status: {data.verification_status}
+                </p>
+              </div>
+              {previewHref && (
+                <Button variant="secondary" asChild>
+                  <a href={previewHref}>Preview public page</a>
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-sm text-muted-foreground">No hostel submitted yet.</p>
               <Button variant="secondary" asChild>
-                <a href={previewHref}>Preview public page</a>
+                <Link to="/list-your-hostel">List your hostel</Link>
               </Button>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">No hostel submitted yet.</p>
-            <Button variant="secondary" asChild>
-              <Link to="/list-your-hostel">List your hostel</Link>
-            </Button>
-          </div>
-        )}
-      </Panel>
+            </div>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

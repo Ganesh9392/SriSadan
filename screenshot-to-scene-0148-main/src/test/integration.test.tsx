@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountPage } from "@/components/account-page";
@@ -569,5 +569,226 @@ describe("Frontend API integration", () => {
       expect(sent.room_number).toBe("102");
       expect(sent.monthly_rent).toBe("14500");
     });
+  });
+
+  it("simplifies Hostel Profile to three sections and renames Settings to Update with full hostel editing", async () => {
+    let profileState = {
+      id: "h-1",
+      slug: "owner-stay",
+      name: "Owner Stay",
+      owner_contact_name: "Owner One",
+      contact_phone: "+919822222222",
+      contact_email: "stay@example.com",
+      address: "12 Main Road, Indiranagar, Bengaluru",
+      description: "Calm and welcoming PG stay.",
+      city: "Bengaluru",
+      locality: "Indiranagar",
+      state: "Karnataka",
+      district: "Bengaluru Urban",
+      pincode: "560038",
+      accommodation_type: "Co-Living",
+      starting_monthly_rent: "10000.00",
+      effective_monthly_rent: "10000.00",
+      supports_monthly_stay: true,
+      supports_short_stay: false,
+      has_lift: true,
+      cover_image: "",
+      verification_status: "approved",
+      is_active: true,
+      verified_at: "2026-12-02T00:00:00Z",
+      rejection_reason: "",
+      floors_count: 2,
+      rooms_count: 6,
+      total_beds: 18,
+      updated_at: "2026-12-02T00:00:00Z",
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "owner-jwt",
+            user: {
+              id: "o-1",
+              full_name: "Owner One",
+              email: "owner@example.com",
+              phone: "+919822222222",
+              role: "owner",
+              is_email_verified: true,
+              notifications_enabled: true,
+              has_hostel: true,
+              created_at: "2026-12-02T00:00:00Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/favorites/")) {
+        return new Response(JSON.stringify({ hostel_ids: [], results: [] }), { status: 200 });
+      }
+      if (url.includes("/api/v1/owner/dashboard/")) {
+        return new Response(
+          JSON.stringify({
+            hostel: profileState,
+            stats: {
+              total_rooms: 6,
+              total_floors: 2,
+              total_beds: 18,
+              filled_beds: 8,
+              available_beds: 10,
+              occupancy_percentage: 44,
+              pending_bookings_count: 0,
+            },
+            room_summaries: [],
+            todays_menu: null,
+            recent_updates: [],
+            recent_bookings: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/profile/") && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify(profileState), { status: 200 });
+      }
+      if (url.endsWith("/api/v1/owner/profile/") && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body));
+        if (body.name === "FAIL") {
+          return new Response(JSON.stringify({ message: "Validation failed." }), { status: 400 });
+        }
+        profileState = { ...profileState, ...body };
+        return new Response(JSON.stringify({ ...profileState, reverification_triggered: false }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/api/v1/owner/settings/")) {
+        return new Response(
+          JSON.stringify({
+            notifications_enabled: true,
+            hostel_id: profileState.id,
+            hostel_name: profileState.name,
+            hostel_address: profileState.address,
+            verification_status: profileState.verification_status,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/floors/")) {
+        return new Response(
+          JSON.stringify({
+            results: [{ id: "floor-1", number: 1, label: "Floor 1", room_count: 0 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/rooms/")) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/v1/owner/facilities/")) {
+        return new Response(
+          JSON.stringify({
+            selected_ids: ["f-1"],
+            facilities: [],
+            catalog: [
+              {
+                id: "f-1",
+                slug: "free-wi-fi",
+                title: "Free Wi-Fi",
+                description: "High-speed wireless internet",
+                icon: "wifi",
+                display_order: 1,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/owner/photos/")) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <OwnerPage section="profile" />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    // Profile displays ONLY the three sections
+    expect(await screen.findByRole("heading", { name: "Basic Information" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Building Information" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Location Details" })).toBeInTheDocument();
+
+    const mainEl = screen.getByRole("main");
+    expect(Array.from(mainEl.querySelectorAll("section")).map((s) => s.querySelector("h2")?.textContent)).toEqual([
+      "Basic Information",
+      "Building Information",
+      "Location Details",
+    ]);
+    expect(screen.getByText("stay@example.com")).toBeInTheDocument();
+    expect(screen.getByText("Karnataka")).toBeInTheDocument();
+    expect(screen.getByText("Bengaluru Urban")).toBeInTheDocument();
+    expect(screen.getByText("560038")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Property facilities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Listing gallery" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save/i })).not.toBeInTheDocument();
+
+    // Sidebar navigation shows Update instead of Settings
+    const nav = screen.getByRole("navigation", { name: "Owner navigation" });
+    expect(nav).toHaveTextContent("Update");
+    expect(nav).not.toHaveTextContent("Settings");
+
+    // Navigate to Update section and edit details
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <OwnerPage section="settings" />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    const nameInput = (await screen.findByLabelText("Hostel name")) as HTMLInputElement;
+    expect(nameInput.value).toBe("Owner Stay");
+    expect(
+      await screen.findByRole("heading", { name: "Property facilities" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Listing gallery" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Room inventory" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Account session" })).toBeInTheDocument();
+
+    fireEvent.change(nameInput, { target: { value: "FAIL" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save hostel details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Validation failed.");
+
+    fireEvent.change(nameInput, { target: { value: "Sri Sadan Executive Stay" } });
+    fireEvent.change(screen.getByLabelText("Pincode"), { target: { value: "560042" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save hostel details" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Hostel details saved.");
+
+    // Verify updated data reflects back on Hostel Profile
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <OwnerPage section="profile" />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("560042")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("main")).getByText("Sri Sadan Executive Stay"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Sri Sadan Executive Stay").length).toBeGreaterThanOrEqual(3);
   });
 });
