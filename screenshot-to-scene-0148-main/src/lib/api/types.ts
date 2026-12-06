@@ -1,9 +1,17 @@
 export type AccommodationType = "Boys" | "Girls" | "Co-Living";
+export type StayDuration = "Monthly Stay" | "Short Stay";
 export type UserRole = "resident" | "owner" | "admin";
 export type VerificationStatus = "pending" | "approved" | "rejected" | "suspended";
 export type BookingStatus = "pending" | "confirmed" | "cancelled";
 export type PhotoCategory =
-  "Hostel Building" | "Rooms" | "Hall" | "Balcony" | "Dining Area" | "Others";
+  | "Hostel Building"
+  | "Rooms"
+  | "Hall / Common Area"
+  | "Balcony"
+  | "Dining Area"
+  | "CCTV Security"
+  | "Washrooms"
+  | "Terrace / Other Areas";
 
 export type Property = {
   id: string;
@@ -23,6 +31,8 @@ export type Property = {
   image: string;
   description: string;
   facilities: string[];
+  supportsMonthlyStay?: boolean;
+  supportsShortStay?: boolean;
 };
 
 export type FacilityDto = {
@@ -52,6 +62,8 @@ export type HostelSummaryDto = {
   cover_image: string;
   description: string;
   facilities: string[];
+  supports_monthly_stay?: boolean;
+  supports_short_stay?: boolean;
 };
 
 export type HostelDetailDto = HostelSummaryDto & {
@@ -205,6 +217,8 @@ export type OwnerHostelProfileDto = {
   accommodation_type: AccommodationType;
   starting_monthly_rent: string;
   effective_monthly_rent: string;
+  supports_monthly_stay?: boolean;
+  supports_short_stay?: boolean;
   has_lift: boolean;
   cover_image: string;
   verification_status: VerificationStatus;
@@ -300,6 +314,8 @@ export function mapHostelSummaryToProperty(dto: HostelSummaryDto): Property {
     image: dto.cover_image || "/images/sri-sadan-building.png",
     description: dto.description,
     facilities: dto.facilities ?? [],
+    supportsMonthlyStay: dto.supports_monthly_stay ?? true,
+    supportsShortStay: dto.supports_short_stay ?? false,
   };
 }
 

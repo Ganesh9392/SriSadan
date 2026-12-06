@@ -38,7 +38,7 @@ const ownerNav = [
   { to: "/owner/reviews", label: "Reviews", icon: MessageSquareText },
   { to: "/owner/updates", label: "Weekly Updates", icon: Plus },
   { to: "/owner/reports", label: "Reports", icon: ChartNoAxesCombined },
-  { to: "/owner/settings", label: "Settings", icon: Settings },
+  { to: "/owner/settings", label: "Update", icon: Settings },
 ] as const;
 
 const AUTH_PATHS = new Set(["/login", "/register", "/forgot-password", "/create-password"]);
@@ -229,7 +229,7 @@ export function OwnerShell({ children, active }: { children: React.ReactNode; ac
                     </p>
                   ) : (
                     <p className="mt-2 text-sm text-muted-foreground">
-                      Booking notifications are muted in your settings.
+                      Booking notifications are muted in your update preferences.
                     </p>
                   )}
                   <Link
@@ -267,7 +267,14 @@ export function OwnerShell({ children, active }: { children: React.ReactNode; ac
                     onClick={() => setProfileOpen(false)}
                     className="block rounded-sm px-3 py-2 text-sm hover:bg-muted"
                   >
-                    Edit profile
+                    Hostel Profile
+                  </Link>
+                  <Link
+                    to="/owner/settings"
+                    onClick={() => setProfileOpen(false)}
+                    className="block rounded-sm px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    Update
                   </Link>
                   <Link
                     to="/"

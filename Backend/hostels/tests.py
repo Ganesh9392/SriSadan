@@ -128,12 +128,13 @@ class HostelAndOwnerTests(APITestCase):
         self.client.force_authenticate(user=self.owner1)
         non_sens = self.client.patch(
             reverse("owner-profile"),
-            {"description": "Calm and welcoming PG stay."},
+            {"description": "Calm and welcoming PG stay.", "supports_short_stay": True},
             format="json",
         )
         self.assertEqual(non_sens.status_code, status.HTTP_200_OK)
         self.assertFalse(non_sens.data["reverification_triggered"])
         self.assertEqual(non_sens.data["verification_status"], "approved")
+        self.assertTrue(non_sens.data["supports_short_stay"])
 
         # Sensitive identity/address update resets to pending verification
         sens = self.client.patch(
@@ -173,6 +174,7 @@ class HostelAndOwnerTests(APITestCase):
             address="Financial District, Gachibowli, Hyderabad",
             accommodation_type=AccommodationType.GIRLS,
             starting_monthly_rent=Decimal("14000.00"),
+            supports_short_stay=True,
             verification_status=VerificationStatus.APPROVED,
             is_active=True,
         )
@@ -180,6 +182,14 @@ class HostelAndOwnerTests(APITestCase):
         res_city = self.client.get(reverse("hostel-list"), {"city": "Hyderabad", "accommodation": "Girls"})
         self.assertEqual(res_city.status_code, status.HTTP_200_OK)
         self.assertEqual([r["id"] for r in res_city.data["results"]], [str(h2.id)])
+
+        res_monthly = self.client.get(reverse("hostel-list"), {"stay_duration": "Monthly Stay"})
+        self.assertEqual(res_monthly.status_code, status.HTTP_200_OK)
+        self.assertEqual({r["id"] for r in res_monthly.data["results"]}, {str(h1.id), str(h2.id)})
+
+        res_short = self.client.get(reverse("hostel-list"), {"stay_duration": "Short Stay"})
+        self.assertEqual(res_short.status_code, status.HTTP_200_OK)
+        self.assertEqual([r["id"] for r in res_short.data["results"]], [str(h2.id)])
 
         res_sort_asc = self.client.get(reverse("hostel-list"), {"ordering": "monthly_rent"})
         self.assertEqual([r["id"] for r in res_sort_asc.data["results"]], [str(h1.id), str(h2.id)])
@@ -314,15 +324,17 @@ class HostelAndOwnerTests(APITestCase):
 
         self.client.force_authenticate(user=self.owner1)
 
-        # Update facilities
+        # Update facilities (including deduplication and canonical Food / Dining)
         wifi = Facility.objects.get(title="Free Wi-Fi")
+        food = Facility.objects.get(title="Food / Dining")
         fac_res = self.client.put(
             reverse("owner-facilities"),
-            {"facility_ids": [str(wifi.id)]},
+            {"facility_ids": [str(wifi.id), str(food.id), str(wifi.id)]},
             format="json",
         )
         self.assertEqual(fac_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(fac_res.data["selected_ids"], [str(wifi.id)])
+        self.assertEqual(set(fac_res.data["selected_ids"]), {str(wifi.id), str(food.id)})
+        self.assertEqual(len(fac_res.data["selected_ids"]), 2)
 
         # Update food menu
         menu_res = self.client.put(
@@ -384,6 +396,25 @@ class HostelAndOwnerTests(APITestCase):
         del_res = self.client.delete(reverse("owner-photo-delete", kwargs={"id": photo_id}))
         self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(HostelPhoto.objects.filter(id=photo_id).exists())
+
+        # New photo categories & public listing reflection after approval
+        for cat in ("CCTV Security", "Washrooms", "Hall / Common Area", "Terrace / Other Areas", "Hostel Building"):
+            res = self.client.post(
+                reverse("owner-photos"),
+                {"title": f"{cat} Shot", "category": cat, "image": _make_test_image()},
+                format="multipart",
+            )
+            self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(res.data["category"], cat)
+
+        hostel.verification_status = VerificationStatus.APPROVED
+        hostel.save(update_fields=["verification_status"])
+        self.client.force_authenticate(user=None)
+        pub_photos = self.client.get(reverse("hostel-photos", kwargs={"id": hostel.id}), {"category": "CCTV Security"})
+        self.assertEqual(pub_photos.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(pub_photos.data["results"]), 1)
+        pub_list = self.client.get(reverse("hostel-list"))
+        self.assertTrue(pub_list.data["results"][0]["cover_image"])
 
 
 class ConcurrentOccupancyTests(TransactionTestCase):

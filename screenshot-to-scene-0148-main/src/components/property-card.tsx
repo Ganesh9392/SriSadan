@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatApiErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
-import { formatINR, type Property } from "@/lib/stays-data";
+import { formatINR, normalizeFacilityTitle, type Property } from "@/lib/stays-data";
 
 export function PropertyCard({ property }: { property: Property }) {
   const navigate = useNavigate();
@@ -68,14 +68,17 @@ export function PropertyCard({ property }: { property: Property }) {
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {property.facilities.slice(0, 3).map((facility) => (
-            <span
-              key={facility}
-              className="rounded-sm bg-muted px-2 py-1 text-xs text-muted-foreground"
-            >
-              {facility}
-            </span>
-          ))}
+          {property.facilities.slice(0, 3).map((facility) => {
+            const label = normalizeFacilityTitle(facility);
+            return (
+              <span
+                key={label}
+                className="rounded-sm bg-muted px-2 py-1 text-xs text-muted-foreground"
+              >
+                {label}
+              </span>
+            );
+          })}
         </div>
         <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
           <p className="min-w-0">

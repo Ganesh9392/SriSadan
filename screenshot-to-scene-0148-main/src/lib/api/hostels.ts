@@ -11,11 +11,13 @@ import type {
   ReviewDto,
   RoomDto,
   RoomListingSummaryDto,
+  StayDuration,
 } from "@/lib/api/types";
 
 export type HostelListQuery = {
   city?: string;
   accommodation?: AccommodationType | "Any";
+  stayDuration?: StayDuration;
   ordering?: "rating" | "-rating" | "monthly_rent" | "-monthly_rent";
   page?: number;
   pageSize?: number;
@@ -28,6 +30,7 @@ export async function listHostels(
   if (query.city && query.city.trim()) params.set("city", query.city.trim());
   if (query.accommodation && query.accommodation !== "Any")
     params.set("accommodation", query.accommodation);
+  if (query.stayDuration) params.set("stay_duration", query.stayDuration);
   if (query.ordering) params.set("ordering", query.ordering);
   if (query.page) params.set("page", String(query.page));
   if (query.pageSize) params.set("page_size", String(query.pageSize));

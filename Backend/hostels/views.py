@@ -69,7 +69,7 @@ def _public_hostels_queryset():
             verification_status=VerificationStatus.APPROVED,
             is_active=True,
         )
-        .prefetch_related("facilities")
+        .prefetch_related("facilities", "photos")
     )
     return annotate_hostel_queryset(base)
 
@@ -88,7 +88,7 @@ def _get_public_hostel_or_404(identifier: str) -> Hostel:
 
 def _get_owner_hostel_or_404(user) -> Hostel:
     hostel = (
-        annotate_hostel_queryset(Hostel.objects.filter(owner=user).prefetch_related("facilities"))
+        annotate_hostel_queryset(Hostel.objects.filter(owner=user).prefetch_related("facilities", "photos"))
         .order_by("created_at")
         .first()
     )
@@ -219,7 +219,12 @@ class HostelPhotosPublicView(APIView):
         photos = HostelPhoto.objects.filter(hostel=hostel).order_by("-created_at")
         category = request.query_params.get("category")
         if category and category != "All":
-            photos = photos.filter(category=category)
+            if category == "Hall / Common Area":
+                photos = photos.filter(category__in=["Hall / Common Area", "Hall"])
+            elif category == "Terrace / Other Areas":
+                photos = photos.filter(category__in=["Terrace / Other Areas", "Others"])
+            else:
+                photos = photos.filter(category=category)
         return Response(
             {"results": HostelPhotoSerializer(photos, many=True, context={"request": request}).data},
             status=status.HTTP_200_OK,
@@ -663,10 +668,12 @@ class OwnerFacilitiesView(APIView):
             )
         hostel.facilities.set(facilities)
         selected = hostel.facilities.all().order_by("display_order", "title")
+        catalog = Facility.objects.all().order_by("display_order", "title")
         return Response(
             {
                 "selected_ids": [str(f.id) for f in selected],
                 "facilities": FacilitySerializer(selected, many=True).data,
+                "catalog": FacilitySerializer(catalog, many=True).data,
             },
             status=status.HTTP_200_OK,
         )

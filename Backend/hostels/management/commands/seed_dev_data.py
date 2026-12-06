@@ -66,7 +66,7 @@ class Command(BaseCommand):
                 "pincode": "560038",
                 "has_lift": True,
                 "description": "A bright, thoughtfully managed stay near Indiranagar Metro, with fresh meals, secure access, and calm shared spaces for work and rest.",
-                "facilities": ["Free Wi-Fi", "Delicious Food", "CCTV Security", "Power Backup", "Washing Machines"],
+                "facilities": ["Free Wi-Fi", "Food / Dining", "CCTV Security", "Power Backup", "Washing Machines"],
             },
             {
                 "slug": "safa-womens-living",

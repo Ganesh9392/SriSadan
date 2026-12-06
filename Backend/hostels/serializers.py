@@ -50,6 +50,8 @@ class HostelSummarySerializer(serializers.ModelSerializer):
             "rating",
             "review_count",
             "monthly_rent",
+            "supports_monthly_stay",
+            "supports_short_stay",
             "rooms_count",
             "floors_count",
             "total_beds",
@@ -92,12 +94,26 @@ class HostelSummarySerializer(serializers.ModelSerializer):
         return int(getattr(obj, "available_beds_count", 0) or 0)
 
     def get_cover_image(self, obj: Hostel) -> str:
-        return build_hostel_media_url(
-            obj,
-            obj.cover_image,
-            request=self.context.get("request"),
-            include_private_signature=self._is_preview(),
-        )
+        if obj.cover_image:
+            return build_hostel_media_url(
+                obj,
+                obj.cover_image,
+                request=self.context.get("request"),
+                include_private_signature=self._is_preview(),
+            )
+        photos = list(obj.photos.all())
+        preferred = next(
+            (p for p in photos if p.category == PhotoCategory.HOSTEL_BUILDING and p.image),
+            None,
+        ) or next((p for p in photos if p.image), None)
+        if preferred:
+            return build_hostel_media_url(
+                obj,
+                preferred.image,
+                request=self.context.get("request"),
+                include_private_signature=self._is_preview(),
+            )
+        return ""
 
     def get_facilities(self, obj: Hostel) -> list[str]:
         return [f.title for f in obj.facilities.all()]
@@ -182,6 +198,8 @@ class OwnerHostelProfileSerializer(serializers.ModelSerializer):
             "accommodation_type",
             "starting_monthly_rent",
             "effective_monthly_rent",
+            "supports_monthly_stay",
+            "supports_short_stay",
             "has_lift",
             "cover_image",
             "verification_status",
@@ -394,6 +412,9 @@ class OwnerFacilitiesUpdateSerializer(serializers.Serializer):
         allow_empty=True,
     )
 
+    def validate_facility_ids(self, value):
+        return list(dict.fromkeys(value))
+
 
 class FoodMenuDaySerializer(serializers.ModelSerializer):
     day = serializers.CharField(source="get_day_of_week_display", read_only=True)
@@ -432,6 +453,12 @@ class OwnerFoodMenuUpdateSerializer(serializers.Serializer):
         return value
 
 
+LEGACY_PHOTO_CATEGORY_MAP = {
+    "Hall": PhotoCategory.HALL_COMMON_AREA.value,
+    "Others": PhotoCategory.TERRACE_OTHER_AREAS.value,
+}
+
+
 class HostelPhotoSerializer(serializers.ModelSerializer):
     image = serializers.SerializerMethodField()
 
@@ -448,11 +475,27 @@ class HostelPhotoSerializer(serializers.ModelSerializer):
             include_private_signature=bool(self.context.get("owner_preview", False)),
         )
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["category"] = LEGACY_PHOTO_CATEGORY_MAP.get(data.get("category"), data.get("category"))
+        return data
+
 
 class HostelPhotoUploadSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=150)
     category = serializers.ChoiceField(choices=PhotoCategory.choices)
     image = serializers.ImageField()
+
+    def to_internal_value(self, data):
+        if hasattr(data, "copy"):
+            mutable = data.copy()
+        elif isinstance(data, dict):
+            mutable = dict(data)
+        else:
+            mutable = data
+        if isinstance(mutable, dict) and mutable.get("category") in LEGACY_PHOTO_CATEGORY_MAP:
+            mutable["category"] = LEGACY_PHOTO_CATEGORY_MAP[mutable["category"]]
+        return super().to_internal_value(mutable)
 
     def validate_title(self, value: str) -> str:
         cleaned = value.strip()

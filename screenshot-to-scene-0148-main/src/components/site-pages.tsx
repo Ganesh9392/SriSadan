@@ -2,31 +2,22 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bath,
-  BedDouble,
-  Cctv,
   Check,
   ChevronRight,
-  CircleCheck,
   Clock3,
-  Droplets,
   HeartHandshake,
   Image as ImageIcon,
   MapPin,
   ShieldCheck,
   Sparkles,
   Star,
-  Tv,
-  Utensils,
-  WashingMachine,
-  Wifi,
   X,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { getFacilityIcon } from "@/components/facility-icon";
 import { PropertyCard } from "@/components/property-card";
 import { PublicShell } from "@/components/public-shell";
 import { SearchPanel } from "@/components/search-panel";
@@ -56,6 +47,7 @@ import {
   type HostelPhotoDto,
   type ReviewDto,
   type RoomListingSummaryDto,
+  type StayDuration,
 } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -64,6 +56,8 @@ import {
   GALLERY_CATEGORIES,
   formatDisplayDate,
   formatINR,
+  normalizeFacilityTitle,
+  normalizePhotoCategory,
 } from "@/lib/stays-data";
 
 type SitePageName =
@@ -133,7 +127,7 @@ function PageIntro({
 
 function HomePage() {
   const navigate = useNavigate();
-  const { searchCity, searchType, setSearchFilters } = useAuth();
+  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
 
   const featuredQuery = useQuery({
     queryKey: ["hostels", "featured"],
@@ -143,8 +137,8 @@ function HomePage() {
 
   const featuredProperties = (featuredQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
 
-  const onSearch = (city: string, type: AccommodationType | "Any") => {
-    setSearchFilters(city, type);
+  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
+    setSearchFilters(city, type, duration);
     void navigate({ to: "/verified-listings" });
   };
 
@@ -152,7 +146,7 @@ function HomePage() {
     <>
       <section className="home-hero relative isolate min-h-[520px] border-b border-border">
         <div className="mx-auto flex min-h-[520px] max-w-7xl items-center px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <div className="w-full max-w-[670px]">
+          <div className="w-full max-w-[760px]">
             <div className="mb-5 inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-2 text-xs font-bold text-primary">
               <ShieldCheck className="size-4 text-brand-gold" /> Trusted stays across India
             </div>
@@ -161,12 +155,22 @@ function HomePage() {
               <br />
               Feel at Home.
             </h1>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button asChild>
+                <Link to="/login">Log in</Link>
+              </Button>
+            </div>
             <p className="mt-5 max-w-xl text-base leading-7 text-foreground sm:text-lg">
               Discover verified hostels and PGs across India, with the right room, everyday
               comforts, and a place to belong.
             </p>
-            <div className="mt-8 max-w-[720px]">
-              <SearchPanel initialCity={searchCity} initialType={searchType} onSearch={onSearch} />
+            <div className="mt-8 max-w-[760px]">
+              <SearchPanel
+                initialCity={searchCity}
+                initialType={searchType}
+                initialDuration={searchDuration}
+                onSearch={onSearch}
+              />
             </div>
             <p className="mt-3 text-xs font-medium text-muted-foreground">
               No booking fee · Real local stays · Monthly prices upfront
@@ -271,17 +275,18 @@ function HomePage() {
 }
 
 function ListingsPage() {
-  const { searchCity, searchType, setSearchFilters } = useAuth();
+  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
   const [sort, setSort] = useState<"recommended" | "price">("recommended");
   const [page, setPage] = useState(1);
 
   const ordering = sort === "price" ? "monthly_rent" : "-rating";
   const listingsQuery = useQuery({
-    queryKey: ["hostels", "list", searchCity, searchType, ordering, page],
+    queryKey: ["hostels", "list", searchCity, searchType, searchDuration, ordering, page],
     queryFn: () =>
       listHostels({
         city: searchCity,
         accommodation: searchType,
+        stayDuration: searchDuration,
         ordering,
         page,
         pageSize: 9,
@@ -292,8 +297,8 @@ function ListingsPage() {
   const properties = (listingsQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
   const totalCount = listingsQuery.data?.count ?? 0;
 
-  const onSearch = (city: string, type: AccommodationType | "Any") => {
-    setSearchFilters(city, type);
+  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
+    setSearchFilters(city, type, duration);
     setPage(1);
   };
 
@@ -306,9 +311,10 @@ function ListingsPage() {
       />
       <div className="mt-7 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
         <SearchPanel
-          key={`${searchCity}-${searchType}`}
+          key={`${searchCity}-${searchType}-${searchDuration}`}
           initialCity={searchCity}
           initialType={searchType}
+          initialDuration={searchDuration}
           onSearch={onSearch}
         />
         <label className="grid gap-1.5 text-xs font-bold text-muted-foreground">
@@ -404,7 +410,7 @@ function ListingsPage() {
             variant="outline"
             className="mt-5"
             onClick={() => {
-              setSearchFilters("", "Any");
+              setSearchFilters("", "Any", "Monthly Stay");
               setPage(1);
             }}
           >
@@ -435,7 +441,11 @@ function DetailPage({ propertyId }: { propertyId: string }) {
   const queryClient = useQueryClient();
   const { user, isAuthenticated } = useAuth();
   const [activeTab, setActiveTab] = useState("Overview");
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    image: string;
+    title?: string;
+    category?: string;
+  } | null>(null);
   const [isOwnerPreview, setIsOwnerPreview] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [selectedRoomOption, setSelectedRoomOption] = useState<string>("general");
@@ -461,6 +471,12 @@ function DetailPage({ propertyId }: { propertyId: string }) {
     queryKey: ["hostel", "detail", propertyId],
     queryFn: () => getHostelDetail(propertyId),
     enabled: Boolean(propertyId) && !ownerPreviewActive,
+  });
+
+  const facilitiesCatalogQuery = useQuery({
+    queryKey: ["facilities-catalog"],
+    queryFn: getFacilitiesCatalog,
+    staleTime: 60_000,
   });
 
   const facilitiesQuery = useQuery({
@@ -711,17 +727,68 @@ function DetailPage({ propertyId }: { propertyId: string }) {
               <h3 className="mt-8 text-lg font-bold">Why residents choose it</h3>
               {facilities.length > 0 ? (
                 <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {facilities.map((facility) => (
-                    <li key={facility.id} className="flex items-center gap-2 text-sm">
-                      <CircleCheck className="size-4 text-primary" />
-                      {facility.title}
-                    </li>
-                  ))}
+                  {facilities.map((facility) => {
+                    const Icon = getFacilityIcon(facility.icon);
+                    return (
+                      <li
+                        key={facility.id}
+                        className="flex items-center gap-2.5 rounded-md border border-border bg-card px-3 py-2.5 text-sm font-medium"
+                      >
+                        <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-accent text-primary">
+                          <Icon className="size-4" aria-hidden="true" />
+                        </span>
+                        <span>{normalizeFacilityTitle(facility.title)}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="mt-3 text-sm text-muted-foreground">
                   Amenities list will be updated by the property owner soon.
                 </p>
+              )}
+              {photos.length > 0 && (
+                <div className="mt-8">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg font-bold">Hostel photos</h3>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-sm"
+                      onClick={() => setActiveTab("Photos")}
+                    >
+                      View all {photos.length} {photos.length === 1 ? "photo" : "photos"}
+                    </Button>
+                  </div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    {photos.slice(0, 3).map((item) => {
+                      const cat = normalizePhotoCategory(item.category);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="group relative overflow-hidden rounded-md border border-border bg-card text-left"
+                          onClick={() =>
+                            setLightbox({
+                              image: item.image,
+                              title: item.title,
+                              category: cat,
+                            })
+                          }
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.title}
+                            className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute inset-x-0 bottom-0 truncate bg-primary/85 px-2.5 py-1.5 text-xs font-semibold text-primary-foreground">
+                            {item.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </div>
             <div className="rounded-lg border border-border bg-page-tint p-5">
@@ -737,7 +804,11 @@ function DetailPage({ propertyId }: { propertyId: string }) {
           </div>
         )}
         {activeTab === "Facilities" && (
-          <FacilityGrid compact selectedTitles={facilities.map((f) => f.title)} />
+          <FacilityGrid
+            compact
+            catalog={facilitiesCatalogQuery.data?.results}
+            selectedTitles={facilities.map((f) => f.title)}
+          />
         )}
         {activeTab === "Rooms & Sharing" && (
           <RoomCards
@@ -839,22 +910,17 @@ function DetailPage({ propertyId }: { propertyId: string }) {
         </div>
       )}
 
-      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
+      {lightbox && (
+        <Lightbox
+          image={lightbox.image}
+          title={lightbox.title}
+          category={lightbox.category}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </main>
   );
 }
-
-const facilityIconMap: Record<string, typeof Wifi> = {
-  wifi: Wifi,
-  bed: BedDouble,
-  bath: Bath,
-  food: Utensils,
-  laundry: WashingMachine,
-  camera: Cctv,
-  power: Zap,
-  water: Droplets,
-  tv: Tv,
-};
 
 function FacilityGrid({
   compact = false,
@@ -866,6 +932,9 @@ function FacilityGrid({
   catalog?: FacilityDto[] | undefined;
 }) {
   const items = catalog && catalog.length > 0 ? catalog : FACILITY_ITEMS;
+  const normalizedSelected = selectedTitles
+    ? new Set(selectedTitles.map(normalizeFacilityTitle))
+    : null;
 
   return (
     <section>
@@ -876,31 +945,48 @@ function FacilityGrid({
           description="The essentials that make a stay easier, safer, and more comfortable."
         />
       )}
+      {normalizedSelected && normalizedSelected.size === 0 && (
+        <div className="mt-2 mb-4 rounded-md border border-dashed border-border bg-page-tint px-4 py-3 text-sm text-muted-foreground">
+          The property owner has not enabled specific facilities yet.
+        </div>
+      )}
       <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${compact ? "mt-2" : "mt-8"}`}>
         {items.map((item, index) => {
-          const Icon = facilityIconMap[item.icon] ?? Sparkles;
+          const Icon = getFacilityIcon(item.icon);
+          const displayTitle = normalizeFacilityTitle(item.title);
           const image =
             item.icon === "food"
               ? "/images/sri-sadan-meal.png"
               : item.icon === "bed" || item.icon === "bath"
                 ? "/images/sri-sadan-room.png"
                 : "/images/sri-sadan-building.png";
-          const included = !selectedTitles || selectedTitles.includes(item.title);
+          const included = !normalizedSelected || normalizedSelected.has(displayTitle);
           return (
             <article
-              key={item.title || index}
-              className={`overflow-hidden rounded-lg border border-border bg-card ${!included ? "opacity-55" : ""}`}
+              key={displayTitle || index}
+              className={`flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card ${!included ? "opacity-55" : ""}`}
             >
               <div className="relative aspect-[2.1] bg-muted">
-                <img src={image} alt={item.title} className="size-full object-cover" />
-                <span className="absolute bottom-3 left-3 grid size-10 place-items-center rounded-md bg-background text-primary">
-                  <Icon className="size-5" />
+                <img src={image} alt={displayTitle} className="size-full object-cover" />
+                <span className="absolute bottom-3 left-3 grid size-10 place-items-center rounded-md bg-background text-primary shadow-xs">
+                  <Icon className="size-5" aria-hidden="true" />
                 </span>
               </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-bold">{item.title}</h2>
-                  {included && <Check className="size-4 shrink-0 text-primary" />}
+              <div className="flex flex-1 flex-col p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-foreground">{displayTitle}</h2>
+                  {normalizedSelected && (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] font-bold ${
+                        included
+                          ? "bg-accent text-accent-foreground"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {included && <Check className="size-3" aria-hidden="true" />}
+                      {included ? "Available" : "Not included"}
+                    </span>
+                  )}
                 </div>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.description}</p>
               </div>
@@ -966,9 +1052,10 @@ function FacilitiesPage() {
     enabled: Boolean(selectedHostelId),
   });
 
-  const selectedTitles = selectedHostelId
-    ? (hostelFacilitiesQuery.data?.results ?? []).map((f) => f.title)
-    : undefined;
+  const selectedTitles =
+    selectedHostelId && hostelFacilitiesQuery.data
+      ? hostelFacilitiesQuery.data.results.map((f) => f.title)
+      : undefined;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
@@ -1305,79 +1392,168 @@ function GalleryGrid({
   onSelect,
 }: {
   photos: HostelPhotoDto[];
-  onSelect: (image: string) => void;
+  onSelect: (photo: { image: string; title: string; category: string }) => void;
 }) {
   const [category, setCategory] = useState("All");
-  const visible = photos.filter((item) => category === "All" || item.category === category);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const categoryCounts = photos.reduce<Record<string, number>>((acc, item) => {
+    const normalized = normalizePhotoCategory(item.category);
+    acc[normalized] = (acc[normalized] ?? 0) + 1;
+    return acc;
+  }, {});
+  const visible = photos.filter(
+    (item) => category === "All" || normalizePhotoCategory(item.category) === category,
+  );
 
   return (
     <section>
-      <div className="flex flex-wrap gap-2">
-        {GALLERY_CATEGORIES.map((item) => (
-          <Button
-            key={item}
-            size="sm"
-            variant={category === item ? "default" : "outline"}
-            onClick={() => setCategory(item)}
-          >
-            {item}
-          </Button>
-        ))}
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Filter hostel photos by category"
+      >
+        {GALLERY_CATEGORIES.map((item) => {
+          const count = item === "All" ? photos.length : (categoryCounts[item] ?? 0);
+          const selected = category === item;
+          return (
+            <Button
+              key={item}
+              size="sm"
+              role="tab"
+              aria-selected={selected}
+              variant={selected ? "default" : "outline"}
+              onClick={() => setCategory(item)}
+            >
+              <span>{item}</span>
+              {photos.length > 0 && (
+                <span
+                  className={`ml-1.5 rounded-sm px-1.5 py-0.5 text-[11px] font-bold ${
+                    selected
+                      ? "bg-primary-foreground/15 text-primary-foreground"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </Button>
+          );
+        })}
       </div>
-      {visible.length === 0 ? (
+      {photos.length === 0 ? (
         <div className="mt-5 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          No photos uploaded in this category yet.
+          No photos uploaded for this property yet.
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="mt-5 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          <p>No photos uploaded in {category} yet.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => setCategory("All")}
+          >
+            Show all photos
+          </Button>
         </div>
       ) : (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((item) => (
-            <Button
-              key={item.id}
-              type="button"
-              variant="ghost"
-              className="group relative h-auto w-full overflow-hidden rounded-lg border border-border bg-card p-0 text-left"
-              onClick={() => onSelect(item.image)}
-              aria-label={`Open photo: ${item.title}`}
-            >
-              <img
-                src={item.image}
-                alt={item.title}
-                className="aspect-[1.35] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-              />
-              <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-primary/85 px-4 py-3 text-sm font-semibold text-primary-foreground">
-                <span>{item.title}</span>
-                <ImageIcon className="size-4 shrink-0" />
-              </span>
-            </Button>
-          ))}
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((item) => {
+            const displayCategory = normalizePhotoCategory(item.category);
+            const isBroken = Boolean(brokenIds[item.id]);
+            return (
+              <Button
+                key={item.id}
+                type="button"
+                variant="ghost"
+                disabled={isBroken}
+                className="group relative h-auto w-full overflow-hidden rounded-lg border border-border bg-card p-0 text-left"
+                onClick={() =>
+                  onSelect({ image: item.image, title: item.title, category: displayCategory })
+                }
+                aria-label={`Open photo: ${item.title}`}
+              >
+                <div className="relative aspect-[4/3] w-full bg-muted">
+                  {isBroken ? (
+                    <div className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+                      <ImageIcon className="size-7" aria-hidden="true" />
+                      <span>Photo unavailable</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      onError={() => setBrokenIds((prev) => ({ ...prev, [item.id]: true }))}
+                    />
+                  )}
+                  <span className="absolute left-3 top-3 rounded-sm bg-background/95 px-2 py-0.5 text-[11px] font-bold text-foreground shadow-xs">
+                    {displayCategory}
+                  </span>
+                </div>
+                <span className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-primary/85 px-4 py-3 text-sm font-semibold text-primary-foreground">
+                  <span className="truncate">{item.title}</span>
+                  <ImageIcon className="size-4 shrink-0" />
+                </span>
+              </Button>
+            );
+          })}
         </div>
       )}
     </section>
   );
 }
 
-function Lightbox({ image, onClose }: { image: string; onClose: () => void }) {
+function Lightbox({
+  image,
+  title,
+  category,
+  onClose,
+}: {
+  image: string;
+  title?: string | undefined;
+  category?: string | undefined;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-primary/80 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Larger property photo"
+      aria-label={title ? `Larger photo: ${title}` : "Larger property photo"}
+      onClick={onClose}
     >
-      <div className="relative w-full max-w-5xl rounded-lg border border-border bg-card p-2 shadow-soft">
-        <Button
-          variant="outline"
-          size="icon"
-          className="absolute right-4 top-4 z-10"
-          aria-label="Close photo"
-          onClick={onClose}
-        >
-          <X />
-        </Button>
+      <div
+        className="relative w-full max-w-5xl rounded-lg border border-border bg-card p-3 shadow-soft sm:p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            {title && <p className="truncate text-base font-extrabold text-foreground">{title}</p>}
+            {category && <p className="text-xs text-muted-foreground">{category}</p>}
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Close photo"
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </div>
         <img
           src={image}
-          alt="Expanded SRI SADAN property"
-          className="max-h-[82vh] w-full rounded-md object-contain"
+          alt={title || "Expanded SRI SADAN property"}
+          className="max-h-[78vh] w-full rounded-md bg-muted object-contain"
         />
       </div>
     </div>
@@ -1386,7 +1562,11 @@ function Lightbox({ image, onClose }: { image: string; onClose: () => void }) {
 
 function PhotosPage() {
   const [selectedHostelId, setSelectedHostelId] = useState("");
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    image: string;
+    title?: string;
+    category?: string;
+  } | null>(null);
 
   const photosQuery = useQuery({
     queryKey: ["hostel", "photos", selectedHostelId],
@@ -1399,7 +1579,7 @@ function PhotosPage() {
       <PageIntro
         eyebrow="Photos"
         title="Take a closer look around."
-        description="Select a verified stay to browse its uploaded buildings, bedrooms, dining spaces, and balconies."
+        description="Select a verified stay to browse its uploaded buildings, rooms, dining spaces, security, washrooms, and common areas."
       />
       <HostelContextSelector selectedId={selectedHostelId} onChange={setSelectedHostelId} />
       <div className="mt-8">
@@ -1410,10 +1590,21 @@ function PhotosPage() {
         ) : photosQuery.isLoading ? (
           <div className="h-64 animate-pulse rounded-lg border border-border bg-muted" />
         ) : (
-          <GalleryGrid photos={photosQuery.data?.results ?? []} onSelect={setLightbox} />
+          <GalleryGrid
+            key={selectedHostelId}
+            photos={photosQuery.data?.results ?? []}
+            onSelect={setLightbox}
+          />
         )}
       </div>
-      {lightbox && <Lightbox image={lightbox} onClose={() => setLightbox(null)} />}
+      {lightbox && (
+        <Lightbox
+          image={lightbox.image}
+          title={lightbox.title}
+          category={lightbox.category}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </main>
   );
 }
