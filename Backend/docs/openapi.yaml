@@ -458,7 +458,15 @@ paths:
           * `Girls` - Girls
           * `Co-Living` - Co-Living
       - in: query
+        name: area
+        schema:
+          type: string
+      - in: query
         name: city
+        schema:
+          type: string
+      - in: query
+        name: locality
         schema:
           type: string
       - name: ordering
@@ -479,6 +487,16 @@ paths:
         description: Number of results to return per page.
         schema:
           type: integer
+      - in: query
+        name: stay_duration
+        schema:
+          type: string
+          enum:
+          - Monthly Stay
+          - Short Stay
+        description: |-
+          * `Monthly Stay` - Monthly Stay
+          * `Short Stay` - Short Stay
       tags:
       - api
       security:
@@ -698,6 +716,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OwnerHostelProfile'
+          description: ''
+  /api/v1/hostels/areas/:
+    get:
+      operationId: api_v1_hostels_areas_retrieve
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/hostels/cities/:
     get:
@@ -1495,7 +1529,7 @@ paths:
   /api/v1/ready/:
     get:
       operationId: api_v1_ready_retrieve
-      description: Readiness probe checking PostgreSQL connectivity.
+      description: Readiness probe checking SQLite database connectivity.
       tags:
       - api
       security:
@@ -1558,6 +1592,42 @@ components:
         room_type:
           type: string
           readOnly: true
+        stay_duration:
+          allOf:
+          - $ref: '#/components/schemas/StayDurationEnum'
+          readOnly: true
+        check_in_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        check_out_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        billable_days:
+          type: integer
+          readOnly: true
+          nullable: true
+        daily_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        monthly_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        estimated_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
         notes:
           type: string
           readOnly: true
@@ -1579,18 +1649,25 @@ components:
           format: date-time
           readOnly: true
       required:
+      - billable_days
+      - check_in_date
+      - check_out_date
       - created_at
+      - daily_rate
+      - estimated_total
       - guest_name
       - hostel_city
       - hostel_id
       - hostel_name
       - id
+      - monthly_rate
       - notes
       - reference
       - room_sharing
       - room_type
       - status
       - status_updated_at
+      - stay_duration
       - updated_at
     BookingCreate:
       type: object
@@ -1606,6 +1683,18 @@ components:
         room_type:
           type: string
           maxLength: 80
+        stay_duration:
+          allOf:
+          - $ref: '#/components/schemas/StayDurationEnum'
+          default: Monthly Stay
+        check_in_date:
+          type: string
+          format: date
+          nullable: true
+        check_out_date:
+          type: string
+          format: date
+          nullable: true
         notes:
           type: string
           maxLength: 500
@@ -1625,18 +1714,22 @@ components:
       enum:
       - Hostel Building
       - Rooms
-      - Hall
+      - Hall / Common Area
       - Balcony
       - Dining Area
-      - Others
+      - CCTV Security
+      - Washrooms
+      - Terrace / Other Areas
       type: string
       description: |-
         * `Hostel Building` - Hostel Building
         * `Rooms` - Rooms
-        * `Hall` - Hall
+        * `Hall / Common Area` - Hall / Common Area
         * `Balcony` - Balcony
         * `Dining Area` - Dining Area
-        * `Others` - Others
+        * `CCTV Security` - CCTV Security
+        * `Washrooms` - Washrooms
+        * `Terrace / Other Areas` - Terrace / Other Areas
     ContactInquiryCreate:
       type: object
       properties:
@@ -1737,8 +1830,9 @@ components:
           readOnly: true
         number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 1
+          format: int64
         label:
           type: string
           maxLength: 50
@@ -1849,6 +1943,16 @@ components:
         monthly_rent:
           type: string
           readOnly: true
+        daily_rent:
+          type: string
+          nullable: true
+          readOnly: true
+        supports_monthly_stay:
+          type: boolean
+          readOnly: true
+        supports_short_stay:
+          type: boolean
+          readOnly: true
         rooms_count:
           type: integer
           readOnly: true
@@ -1902,6 +2006,7 @@ components:
       - available_beds
       - city
       - cover_image
+      - daily_rent
       - description
       - facilities
       - facility_items
@@ -1915,6 +2020,8 @@ components:
       - review_count
       - rooms_count
       - slug
+      - supports_monthly_stay
+      - supports_short_stay
       - total_beds
     HostelPhoto:
       type: object
@@ -1992,6 +2099,16 @@ components:
         monthly_rent:
           type: string
           readOnly: true
+        daily_rent:
+          type: string
+          nullable: true
+          readOnly: true
+        supports_monthly_stay:
+          type: boolean
+          readOnly: true
+        supports_short_stay:
+          type: boolean
+          readOnly: true
         rooms_count:
           type: integer
           readOnly: true
@@ -2023,6 +2140,7 @@ components:
       - available_beds
       - city
       - cover_image
+      - daily_rent
       - description
       - facilities
       - floors_count
@@ -2035,6 +2153,8 @@ components:
       - review_count
       - rooms_count
       - slug
+      - supports_monthly_stay
+      - supports_short_stay
       - total_beds
     KindEnum:
       enum:
@@ -2168,6 +2288,10 @@ components:
         effective_monthly_rent:
           type: string
           readOnly: true
+        supports_monthly_stay:
+          type: boolean
+        supports_short_stay:
+          type: boolean
         has_lift:
           type: boolean
         cover_image:
@@ -2299,8 +2423,9 @@ components:
           readOnly: true
         number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 1
+          format: int64
         label:
           type: string
           maxLength: 50
@@ -2364,6 +2489,10 @@ components:
         effective_monthly_rent:
           type: string
           readOnly: true
+        supports_monthly_stay:
+          type: boolean
+        supports_short_stay:
+          type: boolean
         has_lift:
           type: boolean
         cover_image:
@@ -2430,8 +2559,9 @@ components:
           minimum: 1
         filled_beds:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         available_beds:
           type: integer
           readOnly: true
@@ -2439,6 +2569,15 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        daily_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        supports_monthly_stay:
+          type: boolean
+        supports_short_stay:
+          type: boolean
         features: {}
         image:
           type: string
@@ -2611,8 +2750,9 @@ components:
           minimum: 1
         filled_beds:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         available_beds:
           type: integer
           readOnly: true
@@ -2620,6 +2760,15 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        daily_rent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        supports_monthly_stay:
+          type: boolean
+        supports_short_stay:
+          type: boolean
         features: {}
         image:
           type: string
@@ -2644,6 +2793,14 @@ components:
       - sharing
       - total_beds
       - updated_at
+    StayDurationEnum:
+      enum:
+      - Monthly Stay
+      - Short Stay
+      type: string
+      description: |-
+        * `Monthly Stay` - Monthly Stay
+        * `Short Stay` - Short Stay
     UserPublic:
       type: object
       properties:

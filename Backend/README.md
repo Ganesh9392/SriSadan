@@ -1,6 +1,6 @@
 # SRI SADAN – Stays & Living Backend
 
-Production-oriented Django + Django REST Framework + PostgreSQL backend for the SRI SADAN hostel & PG discovery and owner-management platform.
+Production-oriented Django + Django REST Framework + SQLite backend for the SRI SADAN hostel & PG discovery and owner-management platform.
 
 ---
 
@@ -20,7 +20,7 @@ Modular monolith in `Backend/`:
 
 ### 1. Prerequisites
 - Python 3.12+
-- PostgreSQL 17+ (or Docker Compose)
+- SQLite 3 (bundled with Python; uses existing `Backend/db.sqlite3` by default)
 - Bun / Node.js 22+ for the frontend (`../screenshot-to-scene-0148-main`)
 
 ### 2. Backend Setup
@@ -32,7 +32,7 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your PostgreSQL DATABASE_URL and DJANGO_DEBUG=True
+# Edit .env as needed (optional SQLITE_DB_PATH override; defaults to db.sqlite3)
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 8000
@@ -45,16 +45,6 @@ To populate deterministic sample verified hostels in **development only** (`DJAN
 
 ```bash
 python manage.py seed_dev_data
-```
-
-### 4. Docker Compose (PostgreSQL + Backend)
-
-```bash
-cd Backend
-cp .env.example .env
-# Update DJANGO_SECRET_KEY and POSTGRES_PASSWORD
-docker compose up --build -d
-docker compose exec backend python manage.py createsuperuser
 ```
 
 ---
@@ -90,26 +80,24 @@ For production builds, `bun run build` outputs an SSR server bundle via Nitro (`
 ## Database Operations, Backups & Rollback
 
 ### Backup & Restore
-```bash
-# Backup (custom compressed format)
-pg_dump -Fc -h <host> -U <user> -d srisadan -f srisadan_$(date +%F).dump
+Back up the SQLite database file (`Backend/db.sqlite3`) by copying it while the server is stopped (or using SQLite's `.backup` command):
 
-# Restore
-pg_restore -h <host> -U <user> -d srisadan --clean --if-exists srisadan_YYYY-MM-DD.dump
+```bash
+cp Backend/db.sqlite3 Backend/db.sqlite3.backup
 ```
 
 ### Migrations & Rollback
-- Apply migrations before rolling out new Gunicorn workers: `python manage.py migrate --noinput`.
+- Apply migrations before running updated backend code: `python manage.py migrate --noinput`.
 - Collect static files: `python manage.py collectstatic --noinput`.
 - Verify deployment readiness: `python manage.py check --deploy`.
-- Health endpoints: `GET /api/v1/health/` (liveness) and `GET /api/v1/ready/` (PostgreSQL connectivity).
-- To roll back an app migration prior to code downgrade: `python manage.py migrate <app_label> <previous_migration_name>`. Always take a `pg_dump` snapshot before destructive schema rollbacks.
+- Health endpoints: `GET /api/v1/health/` (liveness) and `GET /api/v1/ready/` (SQLite connectivity).
+- To roll back an app migration prior to code downgrade: `python manage.py migrate <app_label> <previous_migration_name>`. Always back up `db.sqlite3` before destructive schema rollbacks.
 
 ---
 
 ## End-to-End (Playwright) Verification
 
-An automated full-stack E2E suite lives in [`e2e/run_e2e.py`](e2e/run_e2e.py). It uses a dedicated isolated PostgreSQL database (`srisadan_e2e`) and temporary directories for uploaded files and OTP email output, leaving the `srisadan` development database untouched.
+An automated full-stack E2E suite lives in [`e2e/run_e2e.py`](e2e/run_e2e.py). It uses a temporary isolated SQLite database (`srisadan_e2e.sqlite3`) and temporary directories for uploaded files and OTP email output, leaving `Backend/db.sqlite3` untouched.
 
 ```bash
 # Install Playwright into the backend venv (or a separate tooling venv)
@@ -126,4 +114,4 @@ python Backend/e2e/run_e2e.py --workflow F
 python Backend/e2e/run_e2e.py --workflow G
 ```
 
-Environment overrides (all optional): `E2E_DB_URL`, `E2E_DB_NAME`, `E2E_DB_HOST`, `E2E_DB_PORT`, `E2E_DB_USER`, `PG_BIN`, `E2E_BACKEND_PYTHON`, `E2E_FRONTEND_DIR`, `E2E_BACKEND_URL`, `E2E_FRONTEND_URL`, and `E2E_PLAYWRIGHT_CHANNEL`.
+Environment overrides (all optional): `E2E_SQLITE_DB_PATH`, `E2E_BACKEND_PYTHON`, `E2E_FRONTEND_DIR`, `E2E_BACKEND_URL`, `E2E_FRONTEND_URL`, and `E2E_PLAYWRIGHT_CHANNEL`.

@@ -133,6 +133,11 @@ describe("Frontend API integration", () => {
           status: 200,
         });
       }
+      if (url.includes("/api/v1/hostels/areas/")) {
+        return new Response(JSON.stringify({ city: "Hyderabad", areas: ["HITEC City"] }), {
+          status: 200,
+        });
+      }
       if (url.includes("/api/v1/hostels/featured/")) {
         return new Response(JSON.stringify({ results: [] }), { status: 200 });
       }
@@ -168,12 +173,13 @@ describe("Frontend API integration", () => {
     ]);
     expect(durationSelect.value).toBe("Monthly Stay");
 
-    // Verify order in DOM: City -> Accommodation -> Stay Duration -> Search button
+    // Verify order in DOM: City -> Area -> Accommodation -> Stay Duration -> Search button
     const form = durationSelect.closest("form");
     expect(form).not.toBeNull();
     const controls = Array.from(form?.querySelectorAll("select, button[type='submit']") ?? []);
     expect(controls.map((el) => el.getAttribute("name") ?? "submit")).toEqual([
       "city",
+      "area",
       "type",
       "duration",
       "submit",
@@ -1198,5 +1204,261 @@ describe("Frontend API integration", () => {
     expect(
       screen.getByRole("dialog", { name: "Larger photo: Clean Washroom" }),
     ).toBeInTheDocument();
+  });
+
+  it("loads Area dropdown for selected City, resets on city change, and passes locality in search", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(JSON.stringify({ code: "token_invalid", message: "No session" }), {
+          status: 401,
+        });
+      }
+      if (url.includes("/api/v1/hostels/cities/")) {
+        return new Response(JSON.stringify({ cities: ["Bengaluru", "Hyderabad"] }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/v1/hostels/areas/")) {
+        return new Response(JSON.stringify({ city: "Hyderabad", areas: ["HITEC City"] }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/v1/hostels/areas/")) {
+        if (url.includes("city=Hyderabad")) {
+          return new Response(
+            JSON.stringify({ city: "Hyderabad", areas: ["HITEC City", "Madhapur"] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ city: "Bengaluru", areas: ["Indiranagar"] }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/v1/hostels/featured/")) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      }
+      if (url.includes("/api/v1/hostels/")) {
+        return new Response(JSON.stringify({ count: 0, next: null, previous: null, results: [] }), {
+          status: 200,
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(<SitePage page="listings" />);
+
+    const citySelect = await screen.findByLabelText("Choose a city");
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Hyderabad" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(citySelect, { target: { value: "Hyderabad" } });
+    const areaSelect = (await screen.findByLabelText("Choose an area")) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "HITEC City" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(areaSelect, { target: { value: "HITEC City" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search stays" }));
+
+    await waitFor(() => {
+      const searchCall = fetchMock.mock.calls.find(([u]) => {
+        const s = String(u);
+        return s.includes("/api/v1/hostels/?") && s.includes("locality=HITEC+City");
+      });
+      expect(searchCall).toBeDefined();
+    });
+
+    // Changing city resets invalid area
+    fireEvent.change(citySelect, { target: { value: "Bengaluru" } });
+    await waitFor(() => {
+      expect(areaSelect.value).toBe("");
+    });
+  });
+
+  it("handles Short Stay daily prices, dynamic date fields, total calculation, and card clickability", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/auth/csrf/")) {
+        return new Response(JSON.stringify({ csrf_token: "test-csrf" }), { status: 200 });
+      }
+      if (url.includes("/api/v1/auth/refresh/")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "res-jwt",
+            user: {
+              id: "u-1",
+              full_name: "Resident One",
+              email: "resident@example.com",
+              phone: "+919800000000",
+              role: "resident",
+              is_email_verified: true,
+              notifications_enabled: true,
+              has_hostel: false,
+              created_at: "2026-12-02T00:00:00Z",
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/favorites/")) {
+        return new Response(JSON.stringify({ hostel_ids: [], results: [] }), { status: 200 });
+      }
+      if (url.endsWith("/api/v1/hostels/h-1/")) {
+        return new Response(
+          JSON.stringify({
+            id: "h-1",
+            slug: "palm-residency",
+            name: "Palm Residency",
+            city: "Hyderabad",
+            locality: "HITEC City",
+            accommodation_type: "Co-Living",
+            rating: 4.8,
+            review_count: 1,
+            monthly_rent: "10000.00",
+            daily_rent: "1000.00",
+            supports_monthly_stay: true,
+            supports_short_stay: true,
+            rooms_count: 2,
+            floors_count: 1,
+            total_beds: 4,
+            available_beds: 2,
+            has_lift: true,
+            cover_image: "",
+            description: "Comfortable stay",
+            facilities: [],
+            address: "HITEC City",
+            state: "Telangana",
+            district: "Rangareddy",
+            pincode: "500081",
+            verification_status: "approved",
+            food_note: "",
+            meal_timings: { morning: "7-9", afternoon: "12-2", night: "7-9" },
+            facility_items: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/hostels/h-1/rooms/")) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: "sharing-2",
+                title: "Twin sharing",
+                sharing: 2,
+                rent: "12000.00",
+                max_rent: "12000.00",
+                price_unit: "month",
+                stay_duration: "Monthly Stay",
+                available: 2,
+                room_count: 1,
+                features: [],
+              },
+            ],
+            monthly_results: [
+              {
+                id: "sharing-2",
+                title: "Twin sharing",
+                sharing: 2,
+                rent: "12000.00",
+                max_rent: "12000.00",
+                price_unit: "month",
+                stay_duration: "Monthly Stay",
+                available: 2,
+                room_count: 1,
+                features: [],
+              },
+            ],
+            short_stay_results: [
+              {
+                id: "sharing-2",
+                title: "Twin sharing",
+                sharing: 2,
+                rent: "1000.00",
+                max_rent: "1000.00",
+                price_unit: "day",
+                stay_duration: "Short Stay",
+                available: 2,
+                room_count: 1,
+                features: [],
+              },
+            ],
+            rooms: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v1/bookings/") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        return new Response(
+          JSON.stringify({
+            id: "bk-short",
+            reference: "BK-SHORT1",
+            guest_name: "Resident One",
+            hostel_id: "h-1",
+            hostel_name: "Palm Residency",
+            hostel_city: "Hyderabad",
+            room_sharing: body.room_sharing,
+            room_type: body.room_type,
+            stay_duration: body.stay_duration,
+            check_in_date: body.check_in_date,
+            check_out_date: body.check_out_date,
+            billable_days: 3,
+            daily_rate: "1000.00",
+            estimated_total: "3000.00",
+            notes: "",
+            status: "pending",
+            status_updated_at: null,
+            created_at: "2026-12-08T00:00:00Z",
+            updated_at: "2026-12-08T00:00:00Z",
+          }),
+          { status: 201 },
+        );
+      }
+      return new Response(JSON.stringify({ results: [], count: 0 }), { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(<SitePage page="detail" propertyId="h-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Book your slot" }));
+    const dialog = await screen.findByRole("dialog", { name: "Submit booking enquiry" });
+
+    // Monthly Stay hides check-in/check-out date inputs
+    expect(within(dialog).queryByLabelText(/From Date/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/12,000\/month/)).toBeInTheDocument();
+
+    // Switching to Short Stay reveals mandatory date fields and daily rate
+    fireEvent.change(within(dialog).getByLabelText("Stay duration"), {
+      target: { value: "Short Stay" },
+    });
+    expect(within(dialog).getByText(/1,000\/day/)).toBeInTheDocument();
+
+    const checkIn = within(dialog).getByLabelText(/From Date/i);
+    const checkOut = within(dialog).getByLabelText(/To Date/i);
+    fireEvent.change(checkIn, { target: { value: "2027-01-10" } });
+    fireEvent.change(checkOut, { target: { value: "2027-01-13" } });
+
+    expect(within(dialog).getByText(/3 billable days/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/₹3,000/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send enquiry" }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        ([u, init]) => String(u).endsWith("/api/v1/bookings/") && init?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String(postCall![1]?.body));
+      expect(body.stay_duration).toBe("Short Stay");
+      expect(body.check_in_date).toBe("2027-01-10");
+      expect(body.check_out_date).toBe("2027-01-13");
+    });
   });
 });

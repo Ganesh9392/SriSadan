@@ -37,6 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getFacilityIcon } from "@/components/facility-icon";
 import { OwnerShell } from "@/components/owner-shell";
 import { ApiClientError, formatApiErrorMessage } from "@/lib/api/client";
+import { getHostelAreas, getHostelCities } from "@/lib/api/hostels";
 import {
   createOwnerFloor,
   createOwnerRoom,
@@ -597,9 +598,37 @@ function HostelUpdateEditor() {
   });
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [cityOtherMode, setCityOtherMode] = useState(false);
+  const [areaOtherMode, setAreaOtherMode] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
     null,
   );
+
+  const citiesQuery = useQuery({
+    queryKey: ["hostel-cities", "owner"],
+    queryFn: () => getHostelCities("owner"),
+    staleTime: 60_000,
+  });
+
+  const knownCities = Array.from(
+    new Set([
+      "Hyderabad",
+      "Bengaluru",
+      "Pune",
+      "Chennai",
+      "Delhi",
+      "Mumbai",
+      ...(citiesQuery.data?.cities ?? []),
+    ]),
+  );
+
+  const areasQuery = useQuery({
+    queryKey: ["hostel-areas", "owner", form.city],
+    queryFn: () => getHostelAreas(form.city, "owner"),
+    enabled: Boolean(form.city.trim()),
+    staleTime: 60_000,
+  });
+  const knownAreas = areasQuery.data?.areas ?? [];
 
   useEffect(() => {
     const p = profileQuery.data;
@@ -622,6 +651,8 @@ function HostelUpdateEditor() {
       supports_short_stay: p.supports_short_stay ?? false,
       has_lift: p.has_lift,
     });
+    setCityOtherMode(false);
+    setAreaOtherMode(false);
   }, [profileQuery.data]);
 
   if (profileQuery.isLoading) {
@@ -645,6 +676,7 @@ function HostelUpdateEditor() {
       await queryClient.invalidateQueries({ queryKey: ["hostels"] });
       await queryClient.invalidateQueries({ queryKey: ["hostel"] });
       await queryClient.invalidateQueries({ queryKey: ["hostel-cities"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel-areas"] });
       const msg = updated.reverification_triggered
         ? "Hostel details updated. Changes to key property details triggered re-verification."
         : "Hostel details saved.";
@@ -842,22 +874,102 @@ function HostelUpdateEditor() {
                 />
               </label>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  City
-                  <Input
-                    required
-                    value={form.city}
-                    onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  Locality / area
-                  <Input
-                    required
-                    value={form.locality}
-                    onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
-                  />
-                </label>
+                <div className="grid gap-2">
+                  <label className="grid gap-1.5 text-sm font-semibold">
+                    City
+                    <select
+                      className="form-control"
+                      required={!cityOtherMode}
+                      value={
+                        cityOtherMode ||
+                        (form.city && !knownCities.some((c) => c.toLowerCase() === form.city.toLowerCase()))
+                          ? "__other__"
+                          : form.city
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__other__") {
+                          setCityOtherMode(true);
+                          setAreaOtherMode(true);
+                          setForm((f) => ({ ...f, city: "", locality: "" }));
+                        } else {
+                          setCityOtherMode(false);
+                          setAreaOtherMode(false);
+                          setForm((f) => ({ ...f, city: val, locality: "" }));
+                        }
+                      }}
+                    >
+                      <option value="">Select city</option>
+                      {knownCities.map((city) => (
+                        <option key={city} value={city}>
+                          {city}
+                        </option>
+                      ))}
+                      <option value="__other__">Others</option>
+                    </select>
+                  </label>
+                  {(cityOtherMode ||
+                    (form.city &&
+                      !knownCities.some((c) => c.toLowerCase() === form.city.toLowerCase()))) && (
+                    <Input
+                      required
+                      placeholder="Enter city name"
+                      value={form.city}
+                      onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                    />
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <label className="grid gap-1.5 text-sm font-semibold">
+                    Locality / area
+                    <select
+                      className="form-control"
+                      required={!areaOtherMode}
+                      value={(() => {
+                        if (areaOtherMode) return "__other__";
+                        const matched = knownAreas.find(
+                          (a) => a.toLowerCase() === form.locality.trim().toLowerCase(),
+                        );
+                        if (matched) return matched;
+                        if (form.locality && areasQuery.isFetched) return "__other__";
+                        return "";
+                      })()}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__other__") {
+                          setAreaOtherMode(true);
+                          setForm((f) => ({ ...f, locality: "" }));
+                        } else {
+                          setAreaOtherMode(false);
+                          setForm((f) => ({ ...f, locality: val }));
+                        }
+                      }}
+                    >
+                      <option value="">Select area / locality</option>
+                      {knownAreas.map((area) => (
+                        <option key={area} value={area}>
+                          {area}
+                        </option>
+                      ))}
+                      <option value="__other__">Others</option>
+                    </select>
+                  </label>
+                  {(areaOtherMode ||
+                    (areasQuery.isFetched &&
+                      Boolean(
+                        form.locality &&
+                          !knownAreas.some(
+                            (a) => a.toLowerCase() === form.locality.trim().toLowerCase(),
+                          ),
+                      ))) && (
+                    <Input
+                      required
+                      placeholder="Enter custom area / locality"
+                      value={form.locality}
+                      onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
+                    />
+                  )}
+                </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="grid gap-1.5 text-sm font-semibold">
@@ -925,9 +1037,16 @@ function HostelUpdateEditor() {
         <div className="space-y-5">
           <Panel title="Public cover photo">
             <img
+              key={profile.cover_image || "default"}
               src={profile.cover_image || "/images/sri-sadan-building.png"}
               alt={`${profile.name} cover`}
               className="aspect-[1.45] w-full rounded-md object-cover"
+              onError={(event) => {
+                if (!event.currentTarget.dataset["fallbackApplied"]) {
+                  event.currentTarget.dataset["fallbackApplied"] = "1";
+                  event.currentTarget.src = "/images/sri-sadan-building.png";
+                }
+              }}
             />
             <p className="mt-3 text-xs text-muted-foreground">
               Use a bright, clear JPEG, PNG, or WebP photo up to 5 MB.
@@ -962,6 +1081,8 @@ function RoomsManager() {
   const [showAddRoom, setShowAddRoom] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingRent, setEditingRent] = useState("");
+  const [editingDailyRent, setEditingDailyRent] = useState("");
+  const [editingSupportsShort, setEditingSupportsShort] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [newRoom, setNewRoom] = useState({
@@ -970,6 +1091,9 @@ function RoomsManager() {
     sharing: "4",
     total_beds: "4",
     monthly_rent: "",
+    daily_rent: "",
+    supports_monthly_stay: true,
+    supports_short_stay: false,
     features: "Study desk, Personal storage, Fan",
   });
 
@@ -1051,6 +1175,9 @@ function RoomsManager() {
         total_beds: Number(newRoom.total_beds),
         filled_beds: 0,
         monthly_rent: newRoom.monthly_rent,
+        daily_rent: newRoom.supports_short_stay && newRoom.daily_rent ? newRoom.daily_rent : null,
+        supports_monthly_stay: newRoom.supports_monthly_stay,
+        supports_short_stay: newRoom.supports_short_stay,
         features: newRoom.features
           .split(",")
           .map((s) => s.trim())
@@ -1064,6 +1191,9 @@ function RoomsManager() {
         sharing: "4",
         total_beds: "4",
         monthly_rent: "",
+        daily_rent: "",
+        supports_monthly_stay: true,
+        supports_short_stay: false,
         features: "Study desk, Personal storage, Fan",
       });
       toast.success(`Room ${created.room_number} added.`);
@@ -1078,10 +1208,14 @@ function RoomsManager() {
     if (busy) return;
     setBusy(true);
     try {
-      await updateOwnerRoom(roomId, { monthly_rent: editingRent });
+      await updateOwnerRoom(roomId, {
+        monthly_rent: editingRent,
+        supports_short_stay: editingSupportsShort,
+        daily_rent: editingSupportsShort && editingDailyRent ? editingDailyRent : null,
+      });
       await invalidateAll();
       setEditingId(null);
-      toast.success("Room rent updated.");
+      toast.success("Room pricing updated.");
     } catch (err) {
       toast.error(formatApiErrorMessage(err));
     } finally {
@@ -1225,6 +1359,43 @@ function RoomsManager() {
                     />
                   </label>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
+                  <label className="flex items-center gap-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={newRoom.supports_monthly_stay}
+                      onChange={(e) =>
+                        setNewRoom((r) => ({ ...r, supports_monthly_stay: e.target.checked }))
+                      }
+                    />
+                    Available for Monthly Stay
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={newRoom.supports_short_stay}
+                      onChange={(e) =>
+                        setNewRoom((r) => ({ ...r, supports_short_stay: e.target.checked }))
+                      }
+                    />
+                    Available for Short Stay
+                  </label>
+                  {newRoom.supports_short_stay && (
+                    <label className="grid gap-1 text-xs font-semibold">
+                      Daily rent (INR / day)
+                      <Input
+                        type="number"
+                        min="1"
+                        required
+                        placeholder="e.g. 1000"
+                        value={newRoom.daily_rent}
+                        onChange={(e) => setNewRoom((r) => ({ ...r, daily_rent: e.target.value }))}
+                      />
+                    </label>
+                  )}
+                </div>
                 <label className="grid gap-1 text-xs font-semibold">
                   Features (comma-separated)
                   <Input
@@ -1297,24 +1468,54 @@ function RoomsManager() {
                   <td className="py-4 pr-4">{room.available_beds}</td>
                   <td className="py-4 pr-4">
                     {editingId === room.id ? (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="number"
-                          min="1"
-                          value={editingRent}
-                          onChange={(event) => setEditingRent(event.target.value)}
-                          className="w-28"
-                        />
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void handleSaveRent(room.id)}
-                        >
-                          Save
-                        </Button>
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            min="1"
+                            aria-label="Monthly rent"
+                            value={editingRent}
+                            onChange={(event) => setEditingRent(event.target.value)}
+                            className="w-28"
+                          />
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void handleSaveRent(room.id)}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                        <label className="flex items-center gap-1.5 text-xs font-medium">
+                          <input
+                            type="checkbox"
+                            className="size-3.5 accent-primary"
+                            checked={editingSupportsShort}
+                            onChange={(event) => setEditingSupportsShort(event.target.checked)}
+                          />
+                          Short stay
+                        </label>
+                        {editingSupportsShort && (
+                          <Input
+                            type="number"
+                            min="1"
+                            aria-label="Daily rent"
+                            placeholder="Daily INR"
+                            value={editingDailyRent}
+                            onChange={(event) => setEditingDailyRent(event.target.value)}
+                            className="w-28"
+                          />
+                        )}
                       </div>
                     ) : (
-                      formatINR(room.monthly_rent)
+                      <div>
+                        <span>{formatINR(room.monthly_rent)}/mo</span>
+                        {room.supports_short_stay && room.daily_rent && (
+                          <span className="block text-xs text-muted-foreground">
+                            {formatINR(room.daily_rent)}/day
+                          </span>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="py-4">
@@ -1325,6 +1526,10 @@ function RoomsManager() {
                         onClick={() => {
                           setEditingId(room.id);
                           setEditingRent(String(Math.round(Number(room.monthly_rent))));
+                          setEditingSupportsShort(Boolean(room.supports_short_stay));
+                          setEditingDailyRent(
+                            room.daily_rent ? String(Math.round(Number(room.daily_rent))) : "",
+                          );
                         }}
                       >
                         Edit
@@ -2188,7 +2393,8 @@ function PhotosManager() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visiblePhotos.map((photo) => {
             const displayCategory = normalizePhotoCategory(photo.category);
-            const isBroken = Boolean(brokenIds[photo.id]);
+            const brokenKey = `${photo.id}:${photo.image}`;
+            const isBroken = Boolean(brokenIds[brokenKey]);
             return (
               <article
                 key={photo.id}
@@ -2214,7 +2420,7 @@ function PhotosManager() {
                         onError={() =>
                           setBrokenIds((prev) => ({
                             ...prev,
-                            [photo.id]: true,
+                            [brokenKey]: true,
                           }))
                         }
                       />
@@ -2352,7 +2558,7 @@ function PhotosManager() {
               photograph will also be removed from your public listing.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {photoToDelete && !brokenIds[photoToDelete.id] && (
+          {photoToDelete && !brokenIds[`${photoToDelete.id}:${photoToDelete.image}`] && (
             <div className="overflow-hidden rounded-md border border-border bg-muted">
               <img
                 src={photoToDelete.image}
@@ -2386,7 +2592,19 @@ function BookingsPanel({
 }: {
   rows: Pick<
     BookingDto,
-    "id" | "reference" | "guest_name" | "hostel_name" | "room_type" | "status" | "created_at"
+    | "id"
+    | "reference"
+    | "guest_name"
+    | "hostel_name"
+    | "room_type"
+    | "stay_duration"
+    | "check_in_date"
+    | "check_out_date"
+    | "billable_days"
+    | "daily_rate"
+    | "estimated_total"
+    | "status"
+    | "created_at"
   >[];
   isLimited?: boolean;
 }) {
@@ -2451,7 +2669,25 @@ function BookingsPanel({
                       </span>
                     </details>
                   </td>
-                  <td className="py-4 pr-4">{booking.room_type}</td>
+                  <td className="py-4 pr-4">
+                    <span>{booking.room_type}</span>
+                    {booking.stay_duration && (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {booking.stay_duration}
+                        {booking.stay_duration === "Short Stay" &&
+                        booking.check_in_date &&
+                        booking.check_out_date
+                          ? ` · ${formatDisplayDate(booking.check_in_date)} → ${formatDisplayDate(booking.check_out_date)}`
+                          : ""}
+                        {booking.stay_duration === "Short Stay" && booking.billable_days
+                          ? ` (${booking.billable_days} ${booking.billable_days === 1 ? "day" : "days"})`
+                          : ""}
+                        {booking.stay_duration === "Short Stay" && booking.estimated_total
+                          ? ` · ${formatINR(booking.estimated_total)}`
+                          : ""}
+                      </span>
+                    )}
+                  </td>
                   <td className="py-4 pr-4">
                     <span
                       className={`rounded-sm px-2 py-1 text-xs font-bold ${

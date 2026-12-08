@@ -1,10 +1,13 @@
 import { apiRequest } from "@/lib/api/client";
-import type { BookingDto, PaginatedResponse } from "@/lib/api/types";
+import type { BookingDto, PaginatedResponse, StayDuration } from "@/lib/api/types";
 
 export async function createBookingEnquiry(payload: {
   hostel_id: string;
   room_sharing?: number | null;
   room_type?: string;
+  stay_duration?: StayDuration;
+  check_in_date?: string;
+  check_out_date?: string;
   notes?: string;
 }): Promise<BookingDto> {
   return await apiRequest<BookingDto>("/api/v1/bookings/", {

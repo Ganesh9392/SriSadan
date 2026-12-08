@@ -94,6 +94,9 @@ export async function createOwnerRoom(payload: {
   total_beds: number;
   filled_beds?: number;
   monthly_rent: string;
+  daily_rent?: string | null;
+  supports_monthly_stay?: boolean;
+  supports_short_stay?: boolean;
   features?: string[];
 }): Promise<RoomDto> {
   return await apiRequest<RoomDto>("/api/v1/owner/rooms/", {
@@ -110,6 +113,9 @@ export async function updateOwnerRoom(
     sharing: number;
     total_beds: number;
     monthly_rent: string;
+    daily_rent: string | null;
+    supports_monthly_stay: boolean;
+    supports_short_stay: boolean;
     features: string[];
   }>,
 ): Promise<RoomDto> {

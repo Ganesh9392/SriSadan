@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/brand";
 import { listMyBookings } from "@/lib/api/bookings";
 import { useAuth } from "@/lib/auth-context";
-import { formatDisplayDate } from "@/lib/stays-data";
+import { formatDisplayDate, formatINR } from "@/lib/stays-data";
 
 const publicLinks = [
   { to: "/", label: "Home" },
@@ -189,9 +189,24 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                     <div>
                       <p className="font-bold text-foreground">{booking.hostel_name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {booking.reference} · {booking.room_type} ·{" "}
+                        {booking.reference} · {booking.room_type}
+                        {booking.stay_duration ? ` · ${booking.stay_duration}` : ""} ·{" "}
                         {formatDisplayDate(booking.created_at)}
                       </p>
+                      {booking.stay_duration === "Short Stay" &&
+                        booking.check_in_date &&
+                        booking.check_out_date && (
+                          <p className="mt-1 text-xs font-medium text-foreground">
+                            {formatDisplayDate(booking.check_in_date)} →{" "}
+                            {formatDisplayDate(booking.check_out_date)}
+                            {booking.billable_days
+                              ? ` (${booking.billable_days} ${booking.billable_days === 1 ? "day" : "days"})`
+                              : ""}
+                            {booking.estimated_total
+                              ? ` · Est. ${formatINR(booking.estimated_total)}`
+                              : ""}
+                          </p>
+                        )}
                     </div>
                     <span className="rounded-sm bg-accent px-2.5 py-1 text-xs font-bold capitalize text-accent-foreground">
                       {booking.status}

@@ -183,6 +183,15 @@ class Room(models.Model):
         decimal_places=2,
         validators=[MinValueValidator(Decimal("1.00"))],
     )
+    daily_rent = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("1.00"))],
+    )
+    supports_monthly_stay = models.BooleanField(default=True, db_index=True)
+    supports_short_stay = models.BooleanField(default=False, db_index=True)
     features = models.JSONField(default=list, blank=True)
     image = models.ImageField(upload_to=room_image_upload_path, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -197,6 +206,10 @@ class Room(models.Model):
             models.CheckConstraint(condition=Q(filled_beds__gte=0), name="room_filled_beds_gte_0"),
             models.CheckConstraint(condition=Q(filled_beds__lte=F("total_beds")), name="room_filled_lte_total"),
             models.CheckConstraint(condition=Q(monthly_rent__gt=0), name="room_rent_gt_zero"),
+            models.CheckConstraint(
+                condition=Q(daily_rent__isnull=True) | Q(daily_rent__gt=0),
+                name="room_daily_rent_gt_zero",
+            ),
         ]
 
     @property
@@ -257,6 +270,27 @@ class HostelPhoto(models.Model):
 
     def __str__(self) -> str:
         return f"{self.hostel.name} – {self.title}"
+
+
+class Area(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    city = models.CharField(max_length=100, db_index=True)
+    name = models.CharField(max_length=150)
+    normalized_city = models.CharField(max_length=100, db_index=True)
+    normalized_name = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["city", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["normalized_city", "normalized_name"],
+                name="unique_normalized_area_per_city",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name}, {self.city}"
 
 
 class Favorite(models.Model):

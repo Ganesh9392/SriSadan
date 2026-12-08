@@ -16,6 +16,7 @@ import type {
 
 export type HostelListQuery = {
   city?: string;
+  locality?: string;
   accommodation?: AccommodationType | "Any";
   stayDuration?: StayDuration;
   ordering?: "rating" | "-rating" | "monthly_rent" | "-monthly_rent";
@@ -28,6 +29,7 @@ export async function listHostels(
 ): Promise<PaginatedResponse<HostelSummaryDto>> {
   const params = new URLSearchParams();
   if (query.city && query.city.trim()) params.set("city", query.city.trim());
+  if (query.locality && query.locality.trim()) params.set("locality", query.locality.trim());
   if (query.accommodation && query.accommodation !== "Any")
     params.set("accommodation", query.accommodation);
   if (query.stayDuration) params.set("stay_duration", query.stayDuration);
@@ -47,8 +49,25 @@ export async function getFeaturedHostels(): Promise<{ results: HostelSummaryDto[
   });
 }
 
-export async function getHostelCities(): Promise<{ cities: string[] }> {
-  return await apiRequest<{ cities: string[] }>("/api/v1/hostels/cities/", { auth: false });
+export async function getHostelCities(
+  scope: "public" | "owner" = "public",
+): Promise<{ cities: string[] }> {
+  const qs = scope === "owner" ? "?scope=owner" : "";
+  return await apiRequest<{ cities: string[] }>(`/api/v1/hostels/cities/${qs}`, { auth: false });
+}
+
+export async function getHostelAreas(
+  city: string,
+  scope: "public" | "owner" = "public",
+): Promise<{ city: string; areas: string[] }> {
+  const params = new URLSearchParams();
+  if (city.trim()) params.set("city", city.trim());
+  if (scope === "owner") params.set("scope", "owner");
+  const qs = params.toString();
+  return await apiRequest<{ city: string; areas: string[] }>(
+    `/api/v1/hostels/areas/${qs ? `?${qs}` : ""}`,
+    { auth: false },
+  );
 }
 
 export async function getFacilitiesCatalog(): Promise<{ results: FacilityDto[] }> {
@@ -66,14 +85,25 @@ export async function getHostelDetail(id: string): Promise<HostelDetailDto> {
 export async function getHostelRooms(
   id: string,
   sharing?: number,
-): Promise<{ results: RoomListingSummaryDto[]; rooms: RoomDto[] }> {
-  const qs = sharing ? `?sharing=${sharing}` : "";
-  return await apiRequest<{ results: RoomListingSummaryDto[]; rooms: RoomDto[] }>(
-    `/api/v1/hostels/${encodeURIComponent(id)}/rooms/${qs}`,
-    {
-      auth: false,
-    },
-  );
+  stayDuration?: StayDuration,
+): Promise<{
+  results: RoomListingSummaryDto[];
+  monthly_results?: RoomListingSummaryDto[];
+  short_stay_results?: RoomListingSummaryDto[];
+  rooms: RoomDto[];
+}> {
+  const params = new URLSearchParams();
+  if (sharing) params.set("sharing", String(sharing));
+  if (stayDuration) params.set("stay_duration", stayDuration);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return await apiRequest<{
+    results: RoomListingSummaryDto[];
+    monthly_results?: RoomListingSummaryDto[];
+    short_stay_results?: RoomListingSummaryDto[];
+    rooms: RoomDto[];
+  }>(`/api/v1/hostels/${encodeURIComponent(id)}/rooms/${qs}`, {
+    auth: false,
+  });
 }
 
 export async function getHostelFacilities(id: string): Promise<{ results: FacilityDto[] }> {

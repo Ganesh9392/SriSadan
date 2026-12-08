@@ -23,6 +23,7 @@ export type Property = {
   rating: number;
   reviews: number;
   monthlyRent: number;
+  dailyRent?: number | null;
   rooms: number;
   floors: number;
   beds: number;
@@ -54,6 +55,7 @@ export type HostelSummaryDto = {
   rating: number;
   review_count: number;
   monthly_rent: string;
+  daily_rent?: string | null;
   rooms_count: number;
   floors_count: number;
   total_beds: number;
@@ -102,6 +104,8 @@ export type RoomListingSummaryDto = {
   sharing: number;
   rent: string;
   max_rent: string;
+  price_unit?: "month" | "day";
+  stay_duration?: StayDuration;
   available: number;
   room_count: number;
   features: string[];
@@ -117,6 +121,9 @@ export type RoomDto = {
   filled_beds: number;
   available_beds: number;
   monthly_rent: string;
+  daily_rent?: string | null;
+  supports_monthly_stay?: boolean;
+  supports_short_stay?: boolean;
   features: string[];
   image: string;
   created_at: string;
@@ -186,6 +193,13 @@ export type BookingDto = {
   hostel_city: string;
   room_sharing: number | null;
   room_type: string;
+  stay_duration?: StayDuration;
+  check_in_date?: string | null;
+  check_out_date?: string | null;
+  billable_days?: number | null;
+  daily_rate?: string | null;
+  monthly_rate?: string | null;
+  estimated_total?: string | null;
   notes: string;
   status: BookingStatus;
   status_updated_at: string | null;
@@ -252,6 +266,13 @@ export type OwnerDashboardDto = {
     guest_name: string;
     hostel_name: string;
     room_type: string;
+    stay_duration?: StayDuration;
+    check_in_date?: string | null;
+    check_out_date?: string | null;
+    billable_days?: number | null;
+    daily_rate?: string | null;
+    monthly_rate?: string | null;
+    estimated_total?: string | null;
     status: BookingStatus;
     created_at: string;
   }[];
@@ -290,6 +311,7 @@ export type OwnerPreviewDto = {
   is_owner_preview: boolean;
   hostel: HostelDetailDto;
   room_listings: RoomListingSummaryDto[];
+  short_stay_room_listings?: RoomListingSummaryDto[];
   rooms: RoomDto[];
   food_menu: FoodMenuDayDto[];
   photos: HostelPhotoDto[];
@@ -306,6 +328,7 @@ export function mapHostelSummaryToProperty(dto: HostelSummaryDto): Property {
     rating: Number(dto.rating || 0),
     reviews: Number(dto.review_count || 0),
     monthlyRent: Math.round(Number(dto.monthly_rent || 0)),
+    dailyRent: dto.daily_rent != null ? Math.round(Number(dto.daily_rent)) : null,
     rooms: Number(dto.rooms_count || 0),
     floors: Number(dto.floors_count || 0),
     beds: Number(dto.total_beds || 0),

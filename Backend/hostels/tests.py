@@ -536,3 +536,163 @@ class ConcurrentOccupancyTests(TransactionTestCase):
         self.assertEqual(results, [status.HTTP_200_OK, status.HTTP_200_OK, status.HTTP_200_OK])
         room.refresh_from_db()
         self.assertEqual(room.filled_beds, 3)
+
+
+class AreaAndShortStayRoomTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            email="area_owner@example.com",
+            phone="+919840000001",
+            full_name="Area Owner",
+            password="StrongPassword!123",
+            role=UserRole.OWNER,
+            is_email_verified=True,
+        )
+
+    def test_areas_catalog_custom_locality_deduplication_and_filtering(self):
+        # Seeded Hyderabad areas available out of the box
+        hyd_res = self.client.get(reverse("hostel-areas"), {"city": "Hyderabad"})
+        self.assertEqual(hyd_res.status_code, status.HTTP_200_OK)
+        for sample in ("HITEC City", "KPHB", "Madhapur", "Gachibowli"):
+            self.assertIn(sample, hyd_res.data["areas"])
+
+        # Owner creates hostel with a custom locality ("Banjara Hills")
+        self.client.force_authenticate(user=self.owner)
+        apply_res = self.client.post(
+            reverse("hostel-apply"),
+            {
+                "owner_contact_name": "Area Owner",
+                "contact_phone": "9840000001",
+                "name": "Banjara Residency",
+                "city": "hyderabad",
+                "locality": "Banjara Hills",
+                "accommodation_type": AccommodationType.CO_LIVING,
+                "starting_monthly_rent": "11000.00",
+                "address": "Road No 12, Banjara Hills, Hyderabad 500034",
+            },
+            format="json",
+        )
+        self.assertEqual(apply_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(apply_res.data["city"], "Hyderabad")
+        self.assertEqual(apply_res.data["locality"], "Banjara Hills")
+
+        # Updating locality with different casing deduplicates against existing Area
+        patch_res = self.client.patch(
+            reverse("owner-profile"),
+            {"locality": "banjara   hills"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data["locality"], "Banjara Hills")
+
+        # Approve hostel and verify customer area dropdown & locality filtering
+        hostel = Hostel.objects.get(id=apply_res.data["id"])
+        hostel.verification_status = VerificationStatus.APPROVED
+        hostel.verified_at = timezone.now()
+        hostel.save(update_fields=["verification_status", "verified_at"])
+
+        self.client.force_authenticate(user=None)
+        areas_after = self.client.get(reverse("hostel-areas"), {"city": "Hyderabad"})
+        self.assertIn("Banjara Hills", areas_after.data["areas"])
+        self.assertEqual(
+            [a.lower() for a in areas_after.data["areas"]].count("banjara hills"),
+            1,
+        )
+
+        match_res = self.client.get(
+            reverse("hostel-list"),
+            {"city": "Hyderabad", "locality": "banjara hills"},
+        )
+        self.assertEqual(match_res.data["count"], 1)
+
+        miss_res = self.client.get(
+            reverse("hostel-list"),
+            {"city": "Hyderabad", "locality": "KPHB"},
+        )
+        self.assertEqual(miss_res.data["count"], 0)
+
+    def test_room_short_stay_daily_pricing_validation_and_public_summary(self):
+        hostel = Hostel.objects.create(
+            owner=self.owner,
+            owner_contact_name="Area Owner",
+            contact_phone="+919840000001",
+            name="Dual Stay Residency",
+            slug="dual-stay-residency",
+            city="Hyderabad",
+            locality="Madhapur",
+            address="Plot 55, Madhapur, Hyderabad 500081",
+            accommodation_type=AccommodationType.CO_LIVING,
+            starting_monthly_rent=Decimal("9000.00"),
+            supports_monthly_stay=True,
+            supports_short_stay=True,
+            verification_status=VerificationStatus.APPROVED,
+            is_active=True,
+        )
+        self.client.force_authenticate(user=self.owner)
+        floor = self.client.post(reverse("owner-floors"), {"number": 1}, format="json").data
+
+        # Enabling short stay without daily_rent fails validation
+        bad_room = self.client.post(
+            reverse("owner-rooms"),
+            {
+                "floor_id": floor["id"],
+                "room_number": "101",
+                "sharing": 2,
+                "total_beds": 2,
+                "monthly_rent": "12000.00",
+                "supports_monthly_stay": True,
+                "supports_short_stay": True,
+            },
+            format="json",
+        )
+        self.assertEqual(bad_room.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid room with both monthly and daily rent
+        good_room = self.client.post(
+            reverse("owner-rooms"),
+            {
+                "floor_id": floor["id"],
+                "room_number": "101",
+                "sharing": 2,
+                "total_beds": 2,
+                "monthly_rent": "12000.00",
+                "daily_rent": "1000.00",
+                "supports_monthly_stay": True,
+                "supports_short_stay": True,
+            },
+            format="json",
+        )
+        self.assertEqual(good_room.status_code, status.HTTP_201_CREATED)
+
+        # Monthly-only room
+        self.client.post(
+            reverse("owner-rooms"),
+            {
+                "floor_id": floor["id"],
+                "room_number": "102",
+                "sharing": 4,
+                "total_beds": 4,
+                "monthly_rent": "8000.00",
+                "supports_monthly_stay": True,
+                "supports_short_stay": False,
+            },
+            format="json",
+        )
+
+        self.client.force_authenticate(user=None)
+        rooms_short = self.client.get(
+            reverse("hostel-rooms", kwargs={"id": hostel.id}),
+            {"stay_duration": "Short Stay"},
+        )
+        self.assertEqual(rooms_short.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(rooms_short.data["results"]), 1)
+        self.assertEqual(rooms_short.data["results"][0]["sharing"], 2)
+        self.assertEqual(rooms_short.data["results"][0]["rent"], "1000.00")
+        self.assertEqual(rooms_short.data["results"][0]["price_unit"], "day")
+
+        rooms_monthly = self.client.get(
+            reverse("hostel-rooms", kwargs={"id": hostel.id}),
+            {"stay_duration": "Monthly Stay"},
+        )
+        self.assertEqual(len(rooms_monthly.data["results"]), 2)
+        self.assertEqual(rooms_monthly.data["results"][0]["price_unit"], "month")

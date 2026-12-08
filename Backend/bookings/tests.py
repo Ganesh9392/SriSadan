@@ -1,5 +1,6 @@
 """Booking enquiry workflow, isolation, and occupancy-separation tests."""
 
+from datetime import timedelta
 from decimal import Decimal
 import threading
 from django.test import TransactionTestCase
@@ -9,7 +10,7 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from bookings.models import Booking, BookingStatus
-from hostels.models import AccommodationType, Floor, Hostel, Room, VerificationStatus
+from hostels.models import AccommodationType, Floor, Hostel, Room, StayDuration, VerificationStatus
 from users.models import User, UserRole
 
 
@@ -161,6 +162,84 @@ class BookingTests(APITestCase):
             format="json",
         )
         self.assertEqual(invalid_transition.status_code, status.HTTP_409_CONFLICT)
+
+    def test_short_stay_booking_date_validation_and_total_calculation(self):
+        self.approved_hostel.supports_short_stay = True
+        self.approved_hostel.save(update_fields=["supports_short_stay"])
+        self.room_twin.supports_short_stay = True
+        self.room_twin.daily_rent = Decimal("1000.00")
+        self.room_twin.save(update_fields=["supports_short_stay", "daily_rent"])
+
+        self.client.force_authenticate(user=self.resident1)
+        today = timezone.localdate()
+        check_in = today + timedelta(days=1)
+        check_out = check_in + timedelta(days=3)
+
+        # Missing dates rejected for Short Stay
+        missing_dates = self.client.post(
+            reverse("booking-create"),
+            {
+                "hostel_id": str(self.approved_hostel.id),
+                "stay_duration": StayDuration.SHORT,
+                "room_sharing": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(missing_dates.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Check-out <= check-in rejected
+        bad_order = self.client.post(
+            reverse("booking-create"),
+            {
+                "hostel_id": str(self.approved_hostel.id),
+                "stay_duration": StayDuration.SHORT,
+                "room_sharing": 2,
+                "check_in_date": check_in.isoformat(),
+                "check_out_date": check_in.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(bad_order.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Dates rejected on Monthly Stay
+        monthly_with_dates = self.client.post(
+            reverse("booking-create"),
+            {
+                "hostel_id": str(self.approved_hostel.id),
+                "stay_duration": StayDuration.MONTHLY,
+                "room_sharing": 2,
+                "check_in_date": check_in.isoformat(),
+                "check_out_date": check_out.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(monthly_with_dates.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid Short Stay booking computes 3 billable days * ₹1,000 = ₹3,000.00
+        ok_res = self.client.post(
+            reverse("booking-create"),
+            {
+                "hostel_id": str(self.approved_hostel.id),
+                "stay_duration": StayDuration.SHORT,
+                "room_sharing": 2,
+                "check_in_date": check_in.isoformat(),
+                "check_out_date": check_out.isoformat(),
+                "notes": "3-day workshop visit",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(ok_res.data["stay_duration"], "Short Stay")
+        self.assertEqual(ok_res.data["billable_days"], 3)
+        self.assertEqual(ok_res.data["daily_rate"], "1000.00")
+        self.assertEqual(ok_res.data["estimated_total"], "3000.00")
+
+        # Owner receives full short-stay details
+        self.client.force_authenticate(user=self.owner1)
+        owner_list = self.client.get(reverse("owner-booking-list"))
+        self.assertEqual(owner_list.data["count"], 1)
+        self.assertEqual(owner_list.data["results"][0]["estimated_total"], "3000.00")
+        self.assertEqual(owner_list.data["results"][0]["billable_days"], 3)
 
 
 class ConcurrentBookingTests(TransactionTestCase):

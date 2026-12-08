@@ -9,10 +9,42 @@ from django.utils.text import slugify
 from rest_framework import serializers
 
 from config.exceptions import ConflictError
-from hostels.models import Floor, FoodMenu, Hostel, Room, VerificationStatus
+from hostels.models import Area, Floor, FoodMenu, Hostel, Room, StayDuration, VerificationStatus
 from interactions.models import Review, ReviewStatus
 
 SENSITIVE_HOSTEL_FIELDS = ("name", "city", "locality", "address", "accommodation_type")
+
+
+def normalize_location_text(value: str) -> str:
+    return " ".join((value or "").split())
+
+
+def normalize_location_key(value: str) -> str:
+    return normalize_location_text(value).casefold()
+
+
+def register_area_for_hostel(city: str, locality: str) -> tuple[str, str]:
+    """Normalize (city, locality) and reuse canonical Area casing to prevent duplicates."""
+    clean_city = normalize_location_text(city)
+    clean_locality = normalize_location_text(locality)
+    if not clean_city or not clean_locality:
+        return clean_city, clean_locality
+
+    norm_city = clean_city.casefold()
+    norm_name = clean_locality.casefold()
+
+    existing_city_area = Area.objects.filter(normalized_city=norm_city).first()
+    canonical_city = existing_city_area.city if existing_city_area else clean_city
+
+    area, _ = Area.objects.get_or_create(
+        normalized_city=norm_city,
+        normalized_name=norm_name,
+        defaults={
+            "city": canonical_city,
+            "name": clean_locality,
+        },
+    )
+    return area.city, area.name
 
 
 def generate_unique_hostel_slug(name: str) -> str:
@@ -49,7 +81,13 @@ def annotate_hostel_queryset(queryset):
     total_beds_sq = Subquery(room_agg_base.annotate(s=Sum("total_beds")).values("s")[:1], output_field=IntegerField())
     filled_beds_sq = Subquery(room_agg_base.annotate(s=Sum("filled_beds")).values("s")[:1], output_field=IntegerField())
     min_rent_sq = Subquery(
-        room_agg_base.annotate(m=Min("monthly_rent")).values("m")[:1],
+        room_agg_base.filter(supports_monthly_stay=True).annotate(m=Min("monthly_rent")).values("m")[:1],
+        output_field=DecimalField(max_digits=10, decimal_places=2),
+    )
+    min_daily_rent_sq = Subquery(
+        room_agg_base.filter(supports_short_stay=True, daily_rent__isnull=False)
+        .annotate(m=Min("daily_rent"))
+        .values("m")[:1],
         output_field=DecimalField(max_digits=10, decimal_places=2),
     )
     avg_rating_sq = Subquery(review_agg_base.annotate(a=Avg("rating")).values("a")[:1])
@@ -61,6 +99,7 @@ def annotate_hostel_queryset(queryset):
         total_beds_count=FuncCoalesce(total_beds_sq, Value(0)),
         filled_beds_count=FuncCoalesce(filled_beds_sq, Value(0)),
         min_room_rent=min_rent_sq,
+        min_room_daily_rent=min_daily_rent_sq,
         avg_rating_raw=avg_rating_sq,
         published_review_count=FuncCoalesce(review_count_sq, Value(0)),
     ).annotate(
@@ -76,12 +115,22 @@ def annotate_hostel_queryset(queryset):
 
 def apply_hostel_profile_update(hostel: Hostel, validated_data: dict) -> tuple[Hostel, bool]:
     """Update hostel profile fields and apply conservative re-verification policy if approved."""
+    data = dict(validated_data)
+    if "city" in data or "locality" in data:
+        next_city = data.get("city", hostel.city)
+        next_locality = data.get("locality", hostel.locality)
+        canonical_city, canonical_locality = register_area_for_hostel(next_city, next_locality)
+        if "city" in data:
+            data["city"] = canonical_city
+        if "locality" in data:
+            data["locality"] = canonical_locality
+
     sensitive_changed = any(
-        field in validated_data and validated_data[field] != getattr(hostel, field)
+        field in data and data[field] != getattr(hostel, field)
         for field in SENSITIVE_HOSTEL_FIELDS
     )
 
-    for key, value in validated_data.items():
+    for key, value in data.items():
         setattr(hostel, key, value)
 
     reverification_triggered = False
@@ -145,17 +194,24 @@ def update_room_occupancy(hostel: Hostel, room_id, *, delta: int | None = None, 
     return Room.objects.select_related("floor").get(id=room_id, hostel=hostel)
 
 
-def build_room_listings_summary(rooms) -> list[dict]:
-    """Group rooms by sharing capacity without misrepresenting differing rents or availability."""
+def build_room_listings_summary(rooms, stay_duration: str = StayDuration.MONTHLY) -> list[dict]:
+    """Group rooms by sharing capacity for the requested stay duration with accurate pricing."""
+    is_short = stay_duration == StayDuration.SHORT
+    filtered_rooms = [
+        room
+        for room in rooms
+        if ((room.supports_short_stay and room.daily_rent is not None) if is_short else room.supports_monthly_stay)
+    ]
+
     grouped: dict[int, list[Room]] = {}
-    for room in rooms:
+    for room in filtered_rooms:
         grouped.setdefault(room.sharing, []).append(room)
 
     listings = []
     for sharing in sorted(grouped.keys()):
         group = grouped[sharing]
         available = sum(r.available_beds for r in group)
-        rents = [r.monthly_rent for r in group]
+        rents = [r.daily_rent if is_short else r.monthly_rent for r in group]
         min_rent = min(rents)
         max_rent = max(rents)
         features = []
@@ -173,6 +229,8 @@ def build_room_listings_summary(rooms) -> list[dict]:
                 "sharing": sharing,
                 "rent": str(min_rent),
                 "max_rent": str(max_rent),
+                "price_unit": "day" if is_short else "month",
+                "stay_duration": StayDuration.SHORT.value if is_short else StayDuration.MONTHLY.value,
                 "available": available,
                 "room_count": len(group),
                 "features": features[:6],

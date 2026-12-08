@@ -2,14 +2,14 @@
 
 ## 1. Overview
 
-The backend uses **PostgreSQL** via Django ORM with a modular monolithic architecture split across four Django applications:
+The backend uses **SQLite** (`Backend/db.sqlite3`) via Django ORM with a modular monolithic architecture split across four Django applications:
 
 - `users`: Custom user accounts, email verification / password-reset OTP challenges, and single-use password reset grants.
 - `hostels`: Hostel properties, verification lifecycle, floors, rooms, occupancy, facility catalog, weekly food menus, photos, and resident favourites.
 - `bookings`: Resident booking enquiries and status transitions.
 - `interactions`: Moderated resident reviews + owner replies, owner weekly updates, and public contact enquiries.
 
-All primary keys use database-independent `UUIDv4` (`UUIDField(primary_key=True, default=uuid.uuid4, editable=False)`). Monetary values use `NUMERIC(10, 2)` (`DecimalField`). All timestamps are timezone-aware (`UTC` in PostgreSQL, formatted in `Asia/Kolkata` where business-day logic applies).
+All primary keys use database-independent `UUIDv4` (`UUIDField(primary_key=True, default=uuid.uuid4, editable=False)`). Monetary values use `NUMERIC(10, 2)` (`DecimalField`). All timestamps are timezone-aware (`UTC` in SQLite, formatted in `Asia/Kolkata` where business-day logic applies).
 
 ---
 
