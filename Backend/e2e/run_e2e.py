@@ -18,19 +18,11 @@ from playwright.sync_api import sync_playwright
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = Path(os.environ.get("E2E_FRONTEND_DIR", str(BACKEND_DIR.parent / "screenshot-to-scene-0148-main")))
-PG_BIN = Path(os.environ.get("PG_BIN", r"C:\Program Files\PostgreSQL\17\bin"))
-DROPDB_EXE = str(PG_BIN / ("dropdb.exe" if os.name == "nt" else "dropdb")) if PG_BIN.exists() else "dropdb"
-CREATEDB_EXE = str(PG_BIN / ("createdb.exe" if os.name == "nt" else "createdb")) if PG_BIN.exists() else "createdb"
 
 DEFAULT_VENV_PYTHON = BACKEND_DIR / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
 BACKEND_PYTHON = os.environ.get("E2E_BACKEND_PYTHON", str(DEFAULT_VENV_PYTHON if DEFAULT_VENV_PYTHON.exists() else Path(sys.executable)))
 BACKEND_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8000")
 FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL", "http://127.0.0.1:3000")
-E2E_DB_URL = os.environ.get("E2E_DB_URL", "postgresql://srisadan@127.0.0.1:5433/srisadan_e2e")
-E2E_DB_NAME = os.environ.get("E2E_DB_NAME", "srisadan_e2e")
-E2E_DB_HOST = os.environ.get("E2E_DB_HOST", "127.0.0.1")
-E2E_DB_PORT = os.environ.get("E2E_DB_PORT", "5433")
-E2E_DB_USER = os.environ.get("E2E_DB_USER", "srisadan")
 BROWSER_CHANNEL = os.environ.get("E2E_PLAYWRIGHT_CHANNEL", "msedge" if os.name == "nt" else "")
 
 
@@ -38,17 +30,20 @@ def make_env(tmp_dir: Path):
     email_dir = tmp_dir / "emails"
     private_media_dir = tmp_dir / "private_media"
     media_dir = tmp_dir / "media"
+    e2e_db_path = Path(os.environ.get("E2E_SQLITE_DB_PATH", str(tmp_dir / "srisadan_e2e.sqlite3")))
     email_dir.mkdir(parents=True, exist_ok=True)
     private_media_dir.mkdir(parents=True, exist_ok=True)
     media_dir.mkdir(parents=True, exist_ok=True)
+    e2e_db_path.parent.mkdir(parents=True, exist_ok=True)
 
     env = os.environ.copy()
+    env.pop("DATABASE_URL", None)
     env.update(
         {
             "DJANGO_DEBUG": "True",
             "DJANGO_SECRET_KEY": "e2e-test-secret-key-at-least-fifty-characters-long-123456",
             "DJANGO_ALLOWED_HOSTS": "localhost,127.0.0.1",
-            "DATABASE_URL": E2E_DB_URL,
+            "SQLITE_DB_PATH": str(e2e_db_path),
             "FRONTEND_URL": FRONTEND_URL,
             "CORS_ALLOWED_ORIGINS": f"{FRONTEND_URL},http://localhost:3000",
             "CSRF_TRUSTED_ORIGINS": f"{FRONTEND_URL},http://localhost:3000",
@@ -125,14 +120,9 @@ def _make_valid_png(path: Path, width: int = 64, height: int = 64):
 def prepare_e2e_resources(env, upload_img_path: Path):
     _make_valid_png(upload_img_path)
 
-    subprocess.run(
-        [DROPDB_EXE, "-h", E2E_DB_HOST, "-p", E2E_DB_PORT, "-U", E2E_DB_USER, "--if-exists", E2E_DB_NAME],
-        check=True,
-    )
-    subprocess.run(
-        [CREATEDB_EXE, "-h", E2E_DB_HOST, "-p", E2E_DB_PORT, "-U", E2E_DB_USER, E2E_DB_NAME],
-        check=True,
-    )
+    e2e_db = Path(env["SQLITE_DB_PATH"])
+    if e2e_db.exists():
+        e2e_db.unlink()
     subprocess.run([BACKEND_PYTHON, "manage.py", "migrate", "--noinput"], cwd=BACKEND_DIR, env=env, check=True)
     subprocess.run(
         [
@@ -590,10 +580,6 @@ def run_e2e(workflow: str = "all"):
                 frontend_proc.wait(timeout=5)
             except Exception:
                 frontend_proc.kill()
-            subprocess.run(
-                [DROPDB_EXE, "-h", E2E_DB_HOST, "-p", E2E_DB_PORT, "-U", E2E_DB_USER, "--if-exists", E2E_DB_NAME],
-                check=False,
-            )
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -53,8 +53,7 @@ def issue_otp_challenge(user: User, purpose: str) -> OTPChallenge:
     now = timezone.now()
     cooldown = getattr(settings, "OTP_RESEND_COOLDOWN_SECONDS", 60)
     latest = (
-        OTPChallenge.objects.select_for_update()
-        .filter(user=user, purpose=purpose)
+        OTPChallenge.objects.filter(user=user, purpose=purpose)
         .order_by("-created_at")
         .first()
     )
@@ -112,12 +111,10 @@ class OTPVerificationError(Exception):
         super().__init__(message)
 
 
-@transaction.atomic
 def verify_otp_challenge(user: User, purpose: str, otp_code: str) -> OTPChallenge:
     now = timezone.now()
     challenge = (
-        OTPChallenge.objects.select_for_update()
-        .filter(
+        OTPChallenge.objects.filter(
             user=user,
             purpose=purpose,
             is_used=False,
@@ -129,26 +126,50 @@ def verify_otp_challenge(user: User, purpose: str, otp_code: str) -> OTPChalleng
     if challenge is None:
         raise OTPVerificationError("Invalid or expired verification code.", code="invalid_otp")
     if now >= challenge.expires_at:
-        challenge.invalidated_at = now
-        challenge.save(update_fields=["invalidated_at"])
+        OTPChallenge.objects.filter(
+            id=challenge.id,
+            is_used=False,
+            invalidated_at__isnull=True,
+        ).update(invalidated_at=now)
         raise OTPVerificationError("This verification code has expired. Please request a new one.", code="otp_expired")
     if challenge.attempts >= challenge.max_attempts:
-        challenge.invalidated_at = now
-        challenge.save(update_fields=["invalidated_at"])
+        OTPChallenge.objects.filter(
+            id=challenge.id,
+            is_used=False,
+            invalidated_at__isnull=True,
+        ).update(invalidated_at=now)
         raise OTPVerificationError("Too many incorrect attempts. Please request a new code.", code="otp_attempts_exceeded")
 
     expected_hash = _hash_secret(f"{user.id}:{purpose}:{otp_code.strip()}")
     if not hmac.compare_digest(challenge.code_hash, expected_hash):
-        challenge.attempts += 1
+        updated = OTPChallenge.objects.filter(
+            id=challenge.id,
+            is_used=False,
+            invalidated_at__isnull=True,
+            attempts__lt=F("max_attempts"),
+        ).update(attempts=F("attempts") + 1)
+        if updated == 0:
+            raise OTPVerificationError("Invalid or expired verification code.", code="invalid_otp")
+        challenge.refresh_from_db(fields=["attempts", "max_attempts"])
         if challenge.attempts >= challenge.max_attempts:
-            challenge.invalidated_at = now
-            challenge.save(update_fields=["attempts", "invalidated_at"])
+            OTPChallenge.objects.filter(
+                id=challenge.id,
+                is_used=False,
+                invalidated_at__isnull=True,
+            ).update(invalidated_at=now)
             raise OTPVerificationError("Too many incorrect attempts. Please request a new code.", code="otp_attempts_exceeded")
-        challenge.save(update_fields=["attempts"])
         raise OTPVerificationError("The verification code does not match.", code="invalid_otp")
 
+    consumed = OTPChallenge.objects.filter(
+        id=challenge.id,
+        is_used=False,
+        invalidated_at__isnull=True,
+        expires_at__gt=now,
+        attempts__lt=F("max_attempts"),
+    ).update(is_used=True)
+    if consumed == 0:
+        raise OTPVerificationError("Invalid or expired verification code.", code="invalid_otp")
     challenge.is_used = True
-    challenge.save(update_fields=["is_used"])
     return challenge
 
 
@@ -170,16 +191,18 @@ def create_password_reset_grant(user: User) -> tuple[str, PasswordResetGrant]:
 def consume_password_reset_grant(raw_token: str, new_password: str) -> User:
     now = timezone.now()
     token_hash = _hash_secret(raw_token.strip())
-    grant = PasswordResetGrant.objects.select_for_update().select_related("user").filter(token_hash=token_hash).first()
-    if grant is None or grant.is_used or now >= grant.expires_at:
+    consumed = PasswordResetGrant.objects.filter(
+        token_hash=token_hash,
+        is_used=False,
+        expires_at__gt=now,
+    ).update(is_used=True)
+    if consumed == 0:
         raise OTPVerificationError("Your password reset session is invalid or has expired.", code="invalid_reset_grant")
 
+    grant = PasswordResetGrant.objects.select_related("user").get(token_hash=token_hash)
     user = grant.user
     if not user.is_active:
         raise OTPVerificationError("This account is inactive.", code="account_inactive")
-
-    grant.is_used = True
-    grant.save(update_fields=["is_used"])
 
     user.set_password(new_password)
     user.save(update_fields=["password", "updated_at"])

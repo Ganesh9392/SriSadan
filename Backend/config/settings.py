@@ -87,18 +87,15 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# PostgreSQL only — never silently fall back to SQLite.
-DATABASE_URL = env.str("DATABASE_URL", default="")
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL environment variable must be set to a PostgreSQL connection URL.")
-if not DATABASE_URL.startswith(("postgres://", "postgresql://")):
-    raise RuntimeError("DATABASE_URL must use PostgreSQL (postgres:// or postgresql://).")
-
 DATABASES = {
-    "default": env.db("DATABASE_URL"),
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": Path(env.str("SQLITE_DB_PATH", default=str(BASE_DIR / "db.sqlite3"))),
+        "TEST": {
+            "NAME": BASE_DIR / "test_db.sqlite3",
+        },
+    }
 }
-DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
-DATABASES["default"]["ATOMIC_REQUESTS"] = False
 
 AUTH_USER_MODEL = "users.User"
 
@@ -267,6 +264,9 @@ OTP_EXPIRY_SECONDS = env.int("OTP_EXPIRY_SECONDS", default=300)
 OTP_RESEND_COOLDOWN_SECONDS = env.int("OTP_RESEND_COOLDOWN_SECONDS", default=60)
 OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
 PASSWORD_RESET_GRANT_EXPIRY_SECONDS = env.int("PASSWORD_RESET_GRANT_EXPIRY_SECONDS", default=600)
+
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=30)
 
 # Security hardening for non-debug environments
 SECURE_CONTENT_TYPE_NOSNIFF = True

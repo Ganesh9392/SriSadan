@@ -1,10 +1,12 @@
 """Booking enquiry workflow, isolation, and occupancy-separation tests."""
 
 from decimal import Decimal
+import threading
+from django.test import TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from bookings.models import Booking, BookingStatus
 from hostels.models import AccommodationType, Floor, Hostel, Room, VerificationStatus
@@ -159,3 +161,104 @@ class BookingTests(APITestCase):
             format="json",
         )
         self.assertEqual(invalid_transition.status_code, status.HTTP_409_CONFLICT)
+
+
+class ConcurrentBookingTests(TransactionTestCase):
+    """Verify duplicate booking prevention and single-transition status updates under concurrency on SQLite."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            email="conc_bk_owner@example.com",
+            phone="+919810000011",
+            full_name="Booking Owner",
+            password="StrongPassword!123",
+            role=UserRole.OWNER,
+            is_email_verified=True,
+        )
+        self.resident = User.objects.create_user(
+            email="conc_bk_res@example.com",
+            phone="+919810000012",
+            full_name="Booking Resident",
+            password="StrongPassword!123",
+            role=UserRole.RESIDENT,
+            is_email_verified=True,
+        )
+        self.hostel = Hostel.objects.create(
+            owner=self.owner,
+            owner_contact_name="Booking Owner",
+            contact_phone="+919810000011",
+            name="Concurrent Booking Stay",
+            slug="concurrent-booking-stay",
+            city="Hyderabad",
+            locality="Madhapur",
+            address="12 Main Road Madhapur Hyderabad",
+            accommodation_type=AccommodationType.CO_LIVING,
+            starting_monthly_rent=Decimal("10000.00"),
+            verification_status=VerificationStatus.APPROVED,
+            is_active=True,
+            verified_at=timezone.now(),
+        )
+        floor1 = Floor.objects.create(hostel=self.hostel, number=1)
+        Room.objects.create(
+            hostel=self.hostel,
+            floor=floor1,
+            room_number="101",
+            sharing=2,
+            total_beds=2,
+            filled_beds=0,
+            monthly_rent=Decimal("15000.00"),
+        )
+
+    def test_concurrent_duplicate_booking_and_status_update(self):
+        create_url = reverse("booking-create")
+        create_results = []
+        barrier = threading.Barrier(2)
+
+        def create_worker():
+            from django.db import connections
+
+            client = APIClient()
+            client.force_authenticate(user=self.resident)
+            barrier.wait(timeout=5)
+            res = client.post(
+                create_url,
+                {"hostel_id": str(self.hostel.id), "room_sharing": 2},
+                format="json",
+            )
+            create_results.append(res.status_code)
+            connections.close_all()
+
+        t1 = threading.Thread(target=create_worker)
+        t2 = threading.Thread(target=create_worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+
+        self.assertEqual(sorted(create_results), [status.HTTP_201_CREATED, status.HTTP_409_CONFLICT])
+        booking = Booking.objects.get(resident=self.resident, hostel=self.hostel)
+
+        status_url = reverse("owner-booking-status", kwargs={"id": booking.id})
+        status_results = []
+        status_barrier = threading.Barrier(2)
+
+        def status_worker(target_status):
+            from django.db import connections
+
+            client = APIClient()
+            client.force_authenticate(user=self.owner)
+            status_barrier.wait(timeout=5)
+            res = client.patch(status_url, {"status": target_status}, format="json")
+            status_results.append(res.status_code)
+            connections.close_all()
+
+        s1 = threading.Thread(target=status_worker, args=(BookingStatus.CONFIRMED,))
+        s2 = threading.Thread(target=status_worker, args=(BookingStatus.CANCELLED,))
+        s1.start()
+        s2.start()
+        s1.join(timeout=10)
+        s2.join(timeout=10)
+
+        self.assertEqual(sorted(status_results), [status.HTTP_200_OK, status.HTTP_409_CONFLICT])
+        booking.refresh_from_db()
+        self.assertIn(booking.status, [BookingStatus.CONFIRMED, BookingStatus.CANCELLED])

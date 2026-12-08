@@ -418,7 +418,7 @@ class HostelAndOwnerTests(APITestCase):
 
 
 class ConcurrentOccupancyTests(TransactionTestCase):
-    """Verify PostgreSQL row-level locking prevents over-capacity under concurrent updates."""
+    """Verify SQLite-compatible conditional updates prevent lost updates and over-capacity under concurrency."""
 
     def test_concurrent_occupancy_increments_cannot_exceed_capacity(self):
         owner = User.objects.create_user(
@@ -478,3 +478,61 @@ class ConcurrentOccupancyTests(TransactionTestCase):
         self.assertEqual(sorted(results), [status.HTTP_200_OK, status.HTTP_409_CONFLICT])
         room.refresh_from_db()
         self.assertEqual(room.filled_beds, 2)
+
+    def test_concurrent_occupancy_increments_do_not_lose_updates(self):
+        owner = User.objects.create_user(
+            email="conc_owner2@example.com",
+            phone="+919830000002",
+            full_name="Concurrent Owner Two",
+            password="StrongPassword!123",
+            role=UserRole.OWNER,
+            is_email_verified=True,
+        )
+        hostel = Hostel.objects.create(
+            owner=owner,
+            owner_contact_name="Concurrent Owner Two",
+            contact_phone="+919830000002",
+            name="Concurrent Stay Two",
+            slug="concurrent-stay-two",
+            city="Bengaluru",
+            locality="HSR",
+            address="28th Main HSR Layout Bengaluru",
+            accommodation_type=AccommodationType.CO_LIVING,
+            starting_monthly_rent=Decimal("11000.00"),
+            verification_status=VerificationStatus.APPROVED,
+            is_active=True,
+        )
+        floor = Floor.objects.create(hostel=hostel, number=1)
+        room = Room.objects.create(
+            hostel=hostel,
+            floor=floor,
+            room_number="102",
+            sharing=5,
+            total_beds=5,
+            filled_beds=0,
+            monthly_rent=Decimal("12000.00"),
+        )
+
+        url = reverse("owner-room-occupancy", kwargs={"id": room.id})
+        results = []
+        barrier = threading.Barrier(3)
+
+        def worker():
+            from django.db import connections
+
+            client = APIClient()
+            client.force_authenticate(user=owner)
+            barrier.wait(timeout=5)
+            res = client.patch(url, {"delta": 1}, format="json")
+            results.append(res.status_code)
+            connections.close_all()
+
+        threads = [threading.Thread(target=worker) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        self.assertEqual(results, [status.HTTP_200_OK, status.HTTP_200_OK, status.HTTP_200_OK])
+        room.refresh_from_db()
+        self.assertEqual(room.filled_beds, 3)

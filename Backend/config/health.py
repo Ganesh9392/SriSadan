@@ -23,7 +23,7 @@ def health_view(request):
 @permission_classes([AllowAny])
 @throttle_classes([])
 def ready_view(request):
-    """Readiness probe checking PostgreSQL connectivity."""
+    """Readiness probe checking SQLite database connectivity."""
     try:
         with connections["default"].cursor() as cursor:
             cursor.execute("SELECT 1;")

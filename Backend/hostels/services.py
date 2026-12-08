@@ -2,9 +2,9 @@
 
 from decimal import Decimal
 import re
-from django.db import transaction
 from django.db.models import Avg, Case, Count, DecimalField, F, IntegerField, Min, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce as FuncCoalesce
+from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import serializers
 
@@ -96,28 +96,53 @@ def apply_hostel_profile_update(hostel: Hostel, validated_data: dict) -> tuple[H
     return hostel, reverification_triggered
 
 
-@transaction.atomic
 def update_room_occupancy(hostel: Hostel, room_id, *, delta: int | None = None, filled_beds: int | None = None) -> Room:
-    """Atomically update room filled_beds under row-level locking."""
-    room = Room.objects.select_for_update().filter(id=room_id, hostel=hostel).first()
-    if room is None:
-        raise serializers.ValidationError({"room": ["Room not found in your hostel."]})
-
-    if delta is not None:
-        target = room.filled_beds + delta
-    elif filled_beds is not None:
-        target = filled_beds
-    else:
+    """Atomically update room filled_beds using conditional SQLite-compatible updates."""
+    if delta is None and filled_beds is None:
         raise serializers.ValidationError({"non_field_errors": ["Provide either delta or filled_beds."]})
 
-    if target < 0:
-        raise ConflictError("Occupied beds cannot be negative.")
-    if target > room.total_beds:
-        raise ConflictError("Occupied beds cannot exceed total room capacity.")
+    now = timezone.now()
+    if delta is not None:
+        if delta == 0:
+            room = Room.objects.select_related("floor").filter(id=room_id, hostel=hostel).first()
+            if room is None:
+                raise serializers.ValidationError({"room": ["Room not found in your hostel."]})
+            return room
 
-    room.filled_beds = target
-    room.save(update_fields=["filled_beds", "updated_at"])
-    return room
+        bounds_filter = (
+            Q(filled_beds__gte=-delta)
+            if delta < 0
+            else Q(filled_beds__lte=F("total_beds") - delta)
+        )
+        updated = (
+            Room.objects.filter(id=room_id, hostel=hostel)
+            .filter(bounds_filter)
+            .update(filled_beds=F("filled_beds") + delta, updated_at=now)
+        )
+        if updated == 0:
+            room = Room.objects.filter(id=room_id, hostel=hostel).first()
+            if room is None:
+                raise serializers.ValidationError({"room": ["Room not found in your hostel."]})
+            if room.filled_beds + delta < 0:
+                raise ConflictError("Occupied beds cannot be negative.")
+            raise ConflictError("Occupied beds cannot exceed total room capacity.")
+    else:
+        if filled_beds < 0:
+            if not Room.objects.filter(id=room_id, hostel=hostel).exists():
+                raise serializers.ValidationError({"room": ["Room not found in your hostel."]})
+            raise ConflictError("Occupied beds cannot be negative.")
+        updated = Room.objects.filter(
+            id=room_id,
+            hostel=hostel,
+            total_beds__gte=filled_beds,
+        ).update(filled_beds=filled_beds, updated_at=now)
+        if updated == 0:
+            room = Room.objects.filter(id=room_id, hostel=hostel).first()
+            if room is None:
+                raise serializers.ValidationError({"room": ["Room not found in your hostel."]})
+            raise ConflictError("Occupied beds cannot exceed total room capacity.")
+
+    return Room.objects.select_related("floor").get(id=room_id, hostel=hostel)
 
 
 def build_room_listings_summary(rooms) -> list[dict]:

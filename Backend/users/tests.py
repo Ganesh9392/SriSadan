@@ -2,13 +2,14 @@
 
 from datetime import timedelta
 import re
+import threading
 from django.core import mail
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from users.models import OTPChallenge, OTPPurpose, User, UserRole
 
@@ -338,3 +339,82 @@ class AuthenticationTests(APITestCase):
         csrf_token = self.client.get(reverse("auth-csrf")).data["csrf_token"]
         revoked_refresh = self.client.post(reverse("auth-refresh"), {}, HTTP_X_CSRFTOKEN=csrf_token)
         self.assertEqual(revoked_refresh.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    REST_FRAMEWORK={
+        "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+        "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+        "DEFAULT_THROTTLE_CLASSES": [],
+        "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
+    },
+)
+class ConcurrentOTPAndResetTests(TransactionTestCase):
+    """Verify single-use OTP verification and password reset grant consumption under concurrency."""
+
+    def test_concurrent_otp_verify_and_reset_grant_consumption(self):
+        mail.outbox.clear()
+        user = User.objects.create_user(
+            email="conc_otp@example.com",
+            phone="+919877777788",
+            full_name="Concurrent OTP User",
+            password="OldPassword!123",
+            role=UserRole.RESIDENT,
+            is_email_verified=True,
+        )
+
+        client = APIClient()
+        fp_res = client.post(reverse("auth-forgot-password"), {"identity": user.email}, format="json")
+        self.assertEqual(fp_res.status_code, status.HTTP_200_OK)
+        otp = _extract_otp_from_email(mail.outbox[0])
+
+        verify_url = reverse("auth-verify-otp")
+        verify_responses = []
+        barrier = threading.Barrier(2)
+
+        def verify_worker():
+            from django.db import connections
+
+            c = APIClient()
+            barrier.wait(timeout=5)
+            res = c.post(verify_url, {"identity": user.email, "otp": otp}, format="json")
+            verify_responses.append(res)
+            connections.close_all()
+
+        t1 = threading.Thread(target=verify_worker)
+        t2 = threading.Thread(target=verify_worker)
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+
+        statuses = sorted(r.status_code for r in verify_responses)
+        self.assertEqual(statuses, [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST])
+        reset_token = next(r.data["reset_token"] for r in verify_responses if r.status_code == status.HTTP_200_OK)
+
+        reset_url = reverse("auth-reset-password")
+        reset_statuses = []
+        reset_barrier = threading.Barrier(2)
+
+        def reset_worker(new_password):
+            from django.db import connections
+
+            c = APIClient()
+            reset_barrier.wait(timeout=5)
+            res = c.post(
+                reset_url,
+                {"reset_token": reset_token, "password": new_password, "confirmation": new_password},
+                format="json",
+            )
+            reset_statuses.append(res.status_code)
+            connections.close_all()
+
+        r1 = threading.Thread(target=reset_worker, args=("NewPassword!111",))
+        r2 = threading.Thread(target=reset_worker, args=("NewPassword!222",))
+        r1.start()
+        r2.start()
+        r1.join(timeout=10)
+        r2.join(timeout=10)
+
+        self.assertEqual(sorted(reset_statuses), [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST])

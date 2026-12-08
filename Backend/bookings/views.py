@@ -115,12 +115,10 @@ class OwnerBookingStatusUpdateView(APIView):
     permission_classes = [IsAuthenticated, IsOwner]
 
     @extend_schema(request=OwnerBookingStatusSerializer, responses={200: BookingSerializer})
-    @transaction.atomic
     def patch(self, request, id: uuid.UUID):
         hostel = _get_owner_hostel_or_404(request.user)
         booking = (
-            Booking.objects.select_for_update()
-            .select_related("hostel", "resident")
+            Booking.objects.select_related("hostel", "resident")
             .filter(id=id, hostel=hostel)
             .first()
         )
@@ -135,7 +133,19 @@ class OwnerBookingStatusUpdateView(APIView):
             raise ConflictError(f"Booking is already {booking.status} and cannot be transitioned again.")
 
         # Explicitly does not mutate Room.filled_beds: enquiry confirmation != bed allocation.
-        booking.status = next_status
-        booking.status_updated_at = timezone.now()
-        booking.save(update_fields=["status", "status_updated_at", "updated_at"])
+        now = timezone.now()
+        updated = Booking.objects.filter(
+            id=booking.id,
+            hostel=hostel,
+            status=BookingStatus.PENDING,
+        ).update(
+            status=next_status,
+            status_updated_at=now,
+            updated_at=now,
+        )
+        if updated == 0:
+            booking.refresh_from_db(fields=["status"])
+            raise ConflictError(f"Booking is already {booking.status} and cannot be transitioned again.")
+
+        booking.refresh_from_db()
         return Response(BookingSerializer(booking).data, status=status.HTTP_200_OK)
