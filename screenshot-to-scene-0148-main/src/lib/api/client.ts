@@ -4,6 +4,25 @@ export const API_BASE_URL =
   (import.meta.env["VITE_API_BASE_URL"] as string | undefined)?.replace(/\/+$/, "") ||
   "http://127.0.0.1:8000";
 
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    try {
+      const parsed = new URL(API_BASE_URL);
+      const pageHost = window.location.hostname;
+      if (
+        (pageHost === "localhost" && parsed.hostname === "127.0.0.1") ||
+        (pageHost === "127.0.0.1" && parsed.hostname === "localhost")
+      ) {
+        parsed.hostname = pageHost;
+        return parsed.toString().replace(/\/+$/, "");
+      }
+    } catch {
+      // Fall back to configured API_BASE_URL
+    }
+  }
+  return API_BASE_URL;
+}
+
 export type ApiErrorPayload = {
   code?: string;
   message?: string;
@@ -49,7 +68,7 @@ export function registerUnauthorizedHandler(handler: (() => void) | null) {
 export function buildApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  return `${API_BASE_URL}${normalized}`;
+  return `${getApiBaseUrl()}${normalized}`;
 }
 
 function getCookieValue(name: string): string | null {

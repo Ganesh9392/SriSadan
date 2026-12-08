@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from hostels.models import Hostel
+from hostels.models import Hostel, StayDuration
 
 
 class BookingStatus(models.TextChoices):
@@ -34,6 +34,18 @@ class Booking(models.Model):
     )
     room_sharing = models.PositiveSmallIntegerField(null=True, blank=True)
     room_type = models.CharField(max_length=80)
+    stay_duration = models.CharField(
+        max_length=20,
+        choices=StayDuration.choices,
+        default=StayDuration.MONTHLY,
+        db_index=True,
+    )
+    check_in_date = models.DateField(null=True, blank=True)
+    check_out_date = models.DateField(null=True, blank=True)
+    billable_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    daily_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    monthly_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    estimated_total = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     notes = models.TextField(blank=True)
     status = models.CharField(
         max_length=20,
@@ -49,7 +61,7 @@ class Booking(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["resident", "hostel", "room_type"],
+                fields=["resident", "hostel", "room_type", "stay_duration"],
                 condition=Q(status=BookingStatus.PENDING),
                 name="unique_pending_booking_per_resident_hostel_roomtype",
             ),

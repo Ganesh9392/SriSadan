@@ -31,6 +31,7 @@ class HostelSummarySerializer(serializers.ModelSerializer):
     rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
     monthly_rent = serializers.SerializerMethodField()
+    daily_rent = serializers.SerializerMethodField()
     rooms_count = serializers.SerializerMethodField()
     floors_count = serializers.SerializerMethodField()
     total_beds = serializers.SerializerMethodField()
@@ -50,6 +51,7 @@ class HostelSummarySerializer(serializers.ModelSerializer):
             "rating",
             "review_count",
             "monthly_rent",
+            "daily_rent",
             "supports_monthly_stay",
             "supports_short_stay",
             "rooms_count",
@@ -79,6 +81,12 @@ class HostelSummarySerializer(serializers.ModelSerializer):
         rent = getattr(obj, "effective_monthly_rent", None)
         if rent is None:
             rent = obj.starting_monthly_rent
+        return f"{Decimal(rent):.2f}"
+
+    def get_daily_rent(self, obj: Hostel) -> str | None:
+        rent = getattr(obj, "min_room_daily_rent", None)
+        if rent is None:
+            return None
         return f"{Decimal(rent):.2f}"
 
     def get_rooms_count(self, obj: Hostel) -> int:
@@ -160,13 +168,13 @@ class HostelApplySerializer(serializers.Serializer):
         return cleaned
 
     def validate_city(self, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = " ".join(value.split())
         if len(cleaned) < 2:
             raise serializers.ValidationError("Choose or enter a valid city.")
         return cleaned
 
     def validate_locality(self, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = " ".join(value.split())
         if len(cleaned) < 2:
             raise serializers.ValidationError("Enter a valid locality or area.")
         return cleaned
@@ -236,6 +244,18 @@ class OwnerHostelProfileSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError("Monthly rent must be greater than zero.")
         return value
+
+    def validate_city(self, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Choose or enter a valid city.")
+        return cleaned
+
+    def validate_locality(self, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Enter a valid locality or area.")
+        return cleaned
 
     def get_cover_image(self, obj: Hostel) -> str:
         return build_hostel_media_url(
@@ -312,6 +332,9 @@ class RoomSerializer(serializers.ModelSerializer):
             "filled_beds",
             "available_beds",
             "monthly_rent",
+            "daily_rent",
+            "supports_monthly_stay",
+            "supports_short_stay",
             "features",
             "image",
             "created_at",
@@ -360,6 +383,11 @@ class RoomSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Monthly rent must be greater than zero.")
         return value
 
+    def validate_daily_rent(self, value: Decimal | None) -> Decimal | None:
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("Daily rent must be greater than zero.")
+        return value
+
     def validate_features(self, value):
         if not isinstance(value, list):
             raise serializers.ValidationError("Features must be a list of strings.")
@@ -376,13 +404,50 @@ class RoomSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"total_beds": ["Total beds cannot be less than currently filled beds."]}
                 )
+
+        supports_monthly = attrs.get(
+            "supports_monthly_stay",
+            self.instance.supports_monthly_stay if self.instance else True,
+        )
+        supports_short = attrs.get(
+            "supports_short_stay",
+            self.instance.supports_short_stay if self.instance else False,
+        )
+        daily_rent = attrs.get("daily_rent", self.instance.daily_rent if self.instance else None)
+
+        if "daily_rent" in attrs and attrs["daily_rent"] is not None and "supports_short_stay" not in attrs:
+            supports_short = True
+            attrs["supports_short_stay"] = True
+
+        if not supports_monthly and not supports_short:
+            raise serializers.ValidationError(
+                {"supports_monthly_stay": ["Enable at least Monthly Stay or Short Stay for this room."]}
+            )
+        if supports_short and daily_rent is None:
+            raise serializers.ValidationError(
+                {"daily_rent": ["Daily rent is required when Short Stay is enabled for this room."]}
+            )
         return attrs
+
+    def _sync_hostel_stay_support(self, hostel: Hostel, room: Room):
+        update_fields = []
+        if room.supports_short_stay and room.daily_rent is not None and not hostel.supports_short_stay:
+            hostel.supports_short_stay = True
+            update_fields.append("supports_short_stay")
+        if room.supports_monthly_stay and not hostel.supports_monthly_stay:
+            hostel.supports_monthly_stay = True
+            update_fields.append("supports_monthly_stay")
+        if update_fields:
+            update_fields.append("updated_at")
+            hostel.save(update_fields=update_fields)
 
     def create(self, validated_data):
         floor_id = validated_data.pop("floor_id")
         hostel = self.context["hostel"]
         floor = Floor.objects.get(id=floor_id, hostel=hostel)
-        return Room.objects.create(hostel=hostel, floor=floor, **validated_data)
+        room = Room.objects.create(hostel=hostel, floor=floor, **validated_data)
+        self._sync_hostel_stay_support(hostel, room)
+        return room
 
     def update(self, instance, validated_data):
         floor_id = validated_data.pop("floor_id", None)
@@ -391,6 +456,7 @@ class RoomSerializer(serializers.ModelSerializer):
         for attr, val in validated_data.items():
             setattr(instance, attr, val)
         instance.save()
+        self._sync_hostel_stay_support(self.context["hostel"], instance)
         return instance
 
 

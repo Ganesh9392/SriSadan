@@ -31,7 +31,7 @@ Status codes used: `200`, `201`, `204`, `400`, `401`, `403`, `404`, `409`, `429`
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/v1/health/` | AllowAny | Liveness check returning `{"status": "ok"}` (`200`) |
-| `GET` | `/api/v1/ready/` | AllowAny | Readiness check verifying PostgreSQL `SELECT 1` (`200` or `503`) |
+| `GET` | `/api/v1/ready/` | AllowAny | Readiness check verifying SQLite `SELECT 1` (`200` or `503`) |
 
 ---
 

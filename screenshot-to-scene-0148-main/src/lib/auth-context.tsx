@@ -19,12 +19,14 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   favoriteIds: string[];
   searchCity: string;
+  searchArea: string;
   searchType: AccommodationType | "Any";
   searchDuration: StayDuration;
   setSearchFilters: (
     city: string,
     type: AccommodationType | "Any",
     duration?: StayDuration,
+    area?: string,
   ) => void;
   setSession: (accessToken: string, user: UserDto) => void;
   refreshUser: () => Promise<void>;
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [searchCity, setSearchCity] = useState("");
+  const [searchArea, setSearchArea] = useState("");
   const [searchType, setSearchType] = useState<AccommodationType | "Any">("Any");
   const [searchDuration, setSearchDuration] = useState<StayDuration>("Monthly Stay");
 
@@ -121,11 +124,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const setSearchFilters = useCallback(
-    (city: string, type: AccommodationType | "Any", duration?: StayDuration) => {
+    (city: string, type: AccommodationType | "Any", duration?: StayDuration, area?: string) => {
       setSearchCity(city);
       setSearchType(type);
       if (duration) {
         setSearchDuration(duration);
+      }
+      if (area !== undefined) {
+        setSearchArea(area);
+      } else if (!city) {
+        setSearchArea("");
       }
     },
     [],
@@ -138,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(user),
       favoriteIds,
       searchCity,
+      searchArea,
       searchType,
       searchDuration,
       setSearchFilters,
@@ -151,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       favoriteIds,
       logout,
       refreshUser,
+      searchArea,
       searchCity,
       searchDuration,
       searchType,

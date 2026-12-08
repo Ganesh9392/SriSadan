@@ -37,7 +37,6 @@ def make_env(tmp_dir: Path):
     e2e_db_path.parent.mkdir(parents=True, exist_ok=True)
 
     env = os.environ.copy()
-    env.pop("DATABASE_URL", None)
     env.update(
         {
             "DJANGO_DEBUG": "True",

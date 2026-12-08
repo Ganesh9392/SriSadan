@@ -27,6 +27,7 @@ import {
   applyHostelListing,
   getFacilitiesCatalog,
   getFeaturedHostels,
+  getHostelAreas,
   getHostelCities,
   getHostelDetail,
   getHostelFacilities,
@@ -127,7 +128,7 @@ function PageIntro({
 
 function HomePage() {
   const navigate = useNavigate();
-  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
+  const { searchCity, searchArea, searchType, searchDuration, setSearchFilters } = useAuth();
 
   const featuredQuery = useQuery({
     queryKey: ["hostels", "featured"],
@@ -137,8 +138,13 @@ function HomePage() {
 
   const featuredProperties = (featuredQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
 
-  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
-    setSearchFilters(city, type, duration);
+  const onSearch = (
+    city: string,
+    type: AccommodationType | "Any",
+    duration: StayDuration,
+    area: string,
+  ) => {
+    setSearchFilters(city, type, duration, area);
     void navigate({ to: "/verified-listings" });
   };
 
@@ -164,9 +170,10 @@ function HomePage() {
               Discover verified hostels and PGs across India, with the right room, everyday
               comforts, and a place to belong.
             </p>
-            <div className="mt-8 max-w-[760px]">
+            <div className="mt-8 max-w-[820px]">
               <SearchPanel
                 initialCity={searchCity}
+                initialArea={searchArea}
                 initialType={searchType}
                 initialDuration={searchDuration}
                 onSearch={onSearch}
@@ -275,16 +282,17 @@ function HomePage() {
 }
 
 function ListingsPage() {
-  const { searchCity, searchType, searchDuration, setSearchFilters } = useAuth();
+  const { searchCity, searchArea, searchType, searchDuration, setSearchFilters } = useAuth();
   const [sort, setSort] = useState<"recommended" | "price">("recommended");
   const [page, setPage] = useState(1);
 
   const ordering = sort === "price" ? "monthly_rent" : "-rating";
   const listingsQuery = useQuery({
-    queryKey: ["hostels", "list", searchCity, searchType, searchDuration, ordering, page],
+    queryKey: ["hostels", "list", searchCity, searchArea, searchType, searchDuration, ordering, page],
     queryFn: () =>
       listHostels({
         city: searchCity,
+        locality: searchArea,
         accommodation: searchType,
         stayDuration: searchDuration,
         ordering,
@@ -297,10 +305,22 @@ function ListingsPage() {
   const properties = (listingsQuery.data?.results ?? []).map(mapHostelSummaryToProperty);
   const totalCount = listingsQuery.data?.count ?? 0;
 
-  const onSearch = (city: string, type: AccommodationType | "Any", duration: StayDuration) => {
-    setSearchFilters(city, type, duration);
+  const onSearch = (
+    city: string,
+    type: AccommodationType | "Any",
+    duration: StayDuration,
+    area: string,
+  ) => {
+    setSearchFilters(city, type, duration, area);
     setPage(1);
   };
+
+  const locationSummary =
+    searchArea && searchCity
+      ? `in ${searchArea}, ${searchCity}`
+      : searchCity
+        ? `in ${searchCity}`
+        : "across India";
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
@@ -311,8 +331,8 @@ function ListingsPage() {
       />
       <div className="mt-7 grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
         <SearchPanel
-          key={`${searchCity}-${searchType}-${searchDuration}`}
           initialCity={searchCity}
+          initialArea={searchArea}
           initialType={searchType}
           initialDuration={searchDuration}
           onSearch={onSearch}
@@ -334,8 +354,7 @@ function ListingsPage() {
       </div>
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <p className="text-sm text-muted-foreground">
-          <strong className="text-foreground">{totalCount}</strong> verified stays{" "}
-          {searchCity ? `in ${searchCity}` : "across India"}
+          <strong className="text-foreground">{totalCount}</strong> verified stays {locationSummary}
         </p>
         <div className="flex flex-wrap gap-2">
           {(["Any", ...ACCOMMODATION_TYPES] as const).map((type) => (
@@ -344,7 +363,7 @@ function ListingsPage() {
               size="sm"
               variant={searchType === type ? "default" : "outline"}
               onClick={() => {
-                setSearchFilters(searchCity, type);
+                setSearchFilters(searchCity, type, undefined, searchArea);
                 setPage(1);
               }}
             >
@@ -410,7 +429,7 @@ function ListingsPage() {
             variant="outline"
             className="mt-5"
             onClick={() => {
-              setSearchFilters("", "Any", "Monthly Stay");
+              setSearchFilters("", "Any", "Monthly Stay", "");
               setPage(1);
             }}
           >
@@ -436,10 +455,29 @@ function ListingsPage() {
   );
 }
 
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function calculateBillableDays(checkIn: string, checkOut: string): number {
+  if (!checkIn || !checkOut) return 0;
+  const inParts = checkIn.split("-").map(Number);
+  const outParts = checkOut.split("-").map(Number);
+  if (inParts.length !== 3 || outParts.length !== 3) return 0;
+  const inUtc = Date.UTC(inParts[0]!, inParts[1]! - 1, inParts[2]!);
+  const outUtc = Date.UTC(outParts[0]!, outParts[1]! - 1, outParts[2]!);
+  if (Number.isNaN(inUtc) || Number.isNaN(outUtc) || outUtc <= inUtc) return 0;
+  return Math.round((outUtc - inUtc) / 86_400_000);
+}
+
 function DetailPage({ propertyId }: { propertyId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, searchDuration } = useAuth();
   const [activeTab, setActiveTab] = useState("Overview");
   const [lightbox, setLightbox] = useState<{
     image: string;
@@ -448,9 +486,18 @@ function DetailPage({ propertyId }: { propertyId: string }) {
   } | null>(null);
   const [isOwnerPreview, setIsOwnerPreview] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [stayDuration, setStayDuration] = useState<StayDuration>(searchDuration);
   const [selectedRoomOption, setSelectedRoomOption] = useState<string>("general");
+  const [checkInDate, setCheckInDate] = useState("");
+  const [checkOutDate, setCheckOutDate] = useState("");
   const [bookingNotes, setBookingNotes] = useState("");
+  const [bookingError, setBookingError] = useState("");
   const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [brokenOverviewIds, setBrokenOverviewIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setStayDuration(searchDuration);
+  }, [searchDuration, propertyId]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -512,6 +559,17 @@ function DetailPage({ propertyId }: { propertyId: string }) {
   const isLoading = ownerPreviewActive ? previewQuery.isLoading : detailQuery.isLoading;
   const detail = ownerPreviewActive ? previewQuery.data?.hostel : detailQuery.data;
 
+  useEffect(() => {
+    if (!detail) return;
+    const supportsMonthly = detail.supports_monthly_stay !== false;
+    const supportsShort = Boolean(detail.supports_short_stay);
+    if (stayDuration === "Short Stay" && !supportsShort && supportsMonthly) {
+      setStayDuration("Monthly Stay");
+    } else if (stayDuration === "Monthly Stay" && !supportsMonthly && supportsShort) {
+      setStayDuration("Short Stay");
+    }
+  }, [detail, stayDuration]);
+
   if (isLoading) {
     return (
       <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -536,9 +594,14 @@ function DetailPage({ propertyId }: { propertyId: string }) {
   }
 
   const property = mapHostelSummaryToProperty(detail);
-  const roomSummaries: RoomListingSummaryDto[] = ownerPreviewActive
+  const monthlySummaries: RoomListingSummaryDto[] = ownerPreviewActive
     ? (previewQuery.data?.room_listings ?? [])
-    : (roomsQuery.data?.results ?? []);
+    : (roomsQuery.data?.monthly_results ?? roomsQuery.data?.results ?? []);
+  const shortStaySummaries: RoomListingSummaryDto[] = ownerPreviewActive
+    ? (previewQuery.data?.short_stay_room_listings ?? [])
+    : (roomsQuery.data?.short_stay_results ?? []);
+  const roomSummaries: RoomListingSummaryDto[] =
+    stayDuration === "Short Stay" ? shortStaySummaries : monthlySummaries;
   const facilities: FacilityDto[] = ownerPreviewActive
     ? detail.facility_items
     : (facilitiesQuery.data?.results ?? detail.facility_items ?? []);
@@ -554,7 +617,17 @@ function DetailPage({ propertyId }: { propertyId: string }) {
 
   const tabs = ["Overview", "Facilities", "Rooms & Sharing", "Food Menu", "Photos", "Reviews"];
 
-  const submitBooking = async (roomSharing: number | null, roomTypeLabel: string, notes = "") => {
+  const submitBooking = async (
+    roomSharing: number | null,
+    roomTypeLabel: string,
+    notes = "",
+    options?: {
+      duration?: StayDuration;
+      checkIn?: string;
+      checkOut?: string;
+    },
+  ) => {
+    const activeDuration = options?.duration ?? stayDuration;
     if (ownerPreviewActive || detail.verification_status !== "approved") {
       toast.error("Booking enquiries can only be submitted on published verified listings.");
       return;
@@ -568,37 +641,96 @@ function DetailPage({ propertyId }: { propertyId: string }) {
       toast.error("Please sign in with a resident account to submit booking enquiries.");
       return;
     }
+    if (activeDuration === "Short Stay") {
+      if (roomSharing == null) {
+        setBookingError("Please select an available short-stay room option.");
+        return;
+      }
+      if (!options?.checkIn || !options?.checkOut) {
+        setBookingError("Please choose both From Date (Check-in) and To Date (Check-out).");
+        return;
+      }
+      if (calculateBillableDays(options.checkIn, options.checkOut) <= 0) {
+        setBookingError("Check-out date must be later than check-in date.");
+        return;
+      }
+    }
     if (submittingBooking) return;
+    setBookingError("");
     setSubmittingBooking(true);
     try {
-      const booking = await createBookingEnquiry({
+      const payload: Parameters<typeof createBookingEnquiry>[0] = {
         hostel_id: detail.id,
         room_sharing: roomSharing,
         room_type: roomTypeLabel,
+        stay_duration: activeDuration,
         notes,
-      });
+      };
+      if (activeDuration === "Short Stay" && options?.checkIn && options?.checkOut) {
+        payload.check_in_date = options.checkIn;
+        payload.check_out_date = options.checkOut;
+      }
+      const booking = await createBookingEnquiry(payload);
       toast.success(
         `Enquiry ${booking.reference} sent for ${booking.room_type}. The property owner will follow up.`,
       );
       setBookingModalOpen(false);
       setBookingNotes("");
+      setCheckInDate("");
+      setCheckOutDate("");
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
     } catch (err) {
-      toast.error(formatApiErrorMessage(err, "Could not submit your booking enquiry."));
+      const msg = formatApiErrorMessage(err, "Could not submit your booking enquiry.");
+      setBookingError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingBooking(false);
     }
   };
 
-  const openGeneralBooking = () => {
+  const openBookingDialog = (preferredDuration?: StayDuration, preferredRoomSharing?: number) => {
     if (!isAuthenticated) {
       toast("Please log in as a resident to enquire about availability.");
       void navigate({ to: "/login", search: { redirect: `/hostels/${detail.id}` } as never });
       return;
     }
-    setSelectedRoomOption(roomSummaries[0] ? String(roomSummaries[0].sharing) : "general");
+    const targetDuration = preferredDuration ?? stayDuration;
+    const targetRooms = targetDuration === "Short Stay" ? shortStaySummaries : monthlySummaries;
+    setStayDuration(targetDuration);
+    setBookingError("");
+    if (preferredRoomSharing !== undefined) {
+      setSelectedRoomOption(String(preferredRoomSharing));
+    } else if (targetRooms[0]) {
+      setSelectedRoomOption(String(targetRooms[0].sharing));
+    } else {
+      setSelectedRoomOption(targetDuration === "Short Stay" ? "" : "general");
+    }
     setBookingModalOpen(true);
   };
+
+  const handleStayDurationSwitch = (nextDuration: StayDuration) => {
+    setStayDuration(nextDuration);
+    setBookingError("");
+    if (nextDuration === "Monthly Stay") {
+      setCheckInDate("");
+      setCheckOutDate("");
+      setSelectedRoomOption(monthlySummaries[0] ? String(monthlySummaries[0].sharing) : "general");
+    } else {
+      setSelectedRoomOption(
+        shortStaySummaries[0] ? String(shortStaySummaries[0].sharing) : "",
+      );
+    }
+  };
+
+  const todayIso = getTodayIsoDate();
+  const billableDays = calculateBillableDays(checkInDate, checkOutDate);
+  const selectedShortRoom =
+    stayDuration === "Short Stay"
+      ? shortStaySummaries.find((r) => String(r.sharing) === selectedRoomOption)
+      : undefined;
+  const dailyRateNum = selectedShortRoom ? Number(selectedShortRoom.rent) : 0;
+  const estimatedShortTotal =
+    billableDays > 0 && dailyRateNum > 0 ? billableDays * dailyRateNum : 0;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
@@ -627,9 +759,16 @@ function DetailPage({ propertyId }: { propertyId: string }) {
 
       <div className="mt-5 overflow-hidden rounded-lg border border-border bg-card">
         <img
+          key={property.image}
           src={property.image}
           alt={`${property.name} hostel building`}
           className="max-h-[500px] min-h-56 w-full object-cover"
+          onError={(event) => {
+            if (!event.currentTarget.dataset["fallbackApplied"]) {
+              event.currentTarget.dataset["fallbackApplied"] = "1";
+              event.currentTarget.src = "/images/sri-sadan-building.png";
+            }
+          }}
         />
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-center">
           <div>
@@ -672,11 +811,17 @@ function DetailPage({ propertyId }: { propertyId: string }) {
           <div className="flex flex-wrap items-center gap-4 lg:justify-end">
             <p>
               <strong className="block text-2xl font-extrabold text-primary">
-                {formatINR(property.monthlyRent)}
+                {stayDuration === "Short Stay" && property.dailyRent
+                  ? formatINR(property.dailyRent)
+                  : formatINR(property.monthlyRent)}
               </strong>
-              <span className="text-xs text-muted-foreground">starting monthly rent</span>
+              <span className="text-xs text-muted-foreground">
+                {stayDuration === "Short Stay" && property.dailyRent
+                  ? "starting daily rent"
+                  : "starting monthly rent"}
+              </span>
             </p>
-            <Button variant="secondary" size="lg" onClick={openGeneralBooking}>
+            <Button variant="secondary" size="lg" onClick={() => openBookingDialog()}>
               Book your slot
             </Button>
           </div>
@@ -763,10 +908,12 @@ function DetailPage({ propertyId }: { propertyId: string }) {
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     {photos.slice(0, 3).map((item) => {
                       const cat = normalizePhotoCategory(item.category);
+                      const isBroken = Boolean(brokenOverviewIds[item.id]);
                       return (
                         <button
                           key={item.id}
                           type="button"
+                          disabled={isBroken}
                           className="group relative overflow-hidden rounded-md border border-border bg-card text-left"
                           onClick={() =>
                             setLightbox({
@@ -776,11 +923,21 @@ function DetailPage({ propertyId }: { propertyId: string }) {
                             })
                           }
                         >
-                          <img
-                            src={item.image}
-                            alt={item.title}
-                            className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                          />
+                          {isBroken ? (
+                            <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-muted p-4 text-center text-xs text-muted-foreground">
+                              <ImageIcon className="size-6" aria-hidden="true" />
+                              <span>Photo unavailable</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={item.image}
+                              alt={item.title}
+                              className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                              onError={() =>
+                                setBrokenOverviewIds((prev) => ({ ...prev, [item.id]: true }))
+                              }
+                            />
+                          )}
                           <span className="absolute inset-x-0 bottom-0 truncate bg-primary/85 px-2.5 py-1.5 text-xs font-semibold text-primary-foreground">
                             {item.title}
                           </span>
@@ -797,7 +954,11 @@ function DetailPage({ propertyId }: { propertyId: string }) {
                 Verified by SRI SADAN for safe, clean, and dependable resident living. Enquiries
                 connect directly with the property owner.
               </p>
-              <Button className="mt-5 w-full" variant="secondary" onClick={openGeneralBooking}>
+              <Button
+                className="mt-5 w-full"
+                variant="secondary"
+                onClick={() => openBookingDialog()}
+              >
                 Ask about availability
               </Button>
             </div>
@@ -814,7 +975,17 @@ function DetailPage({ propertyId }: { propertyId: string }) {
           <RoomCards
             rooms={roomSummaries}
             coverImage={property.image}
-            onBook={(room) => void submitBooking(room.sharing, room.title)}
+            stayDuration={stayDuration}
+            supportsMonthlyStay={detail.supports_monthly_stay !== false}
+            supportsShortStay={Boolean(detail.supports_short_stay)}
+            onStayDurationChange={handleStayDurationSwitch}
+            onBook={(room) => {
+              if (stayDuration === "Short Stay") {
+                openBookingDialog("Short Stay", room.sharing);
+              } else {
+                void submitBooking(room.sharing, room.title, "", { duration: "Monthly Stay" });
+              }
+            }}
           />
         )}
         {activeTab === "Food Menu" && (
@@ -855,35 +1026,153 @@ function DetailPage({ propertyId }: { propertyId: string }) {
               className="mt-4 space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (stayDuration === "Short Stay") {
+                  const chosen = shortStaySummaries.find(
+                    (r) => String(r.sharing) === selectedRoomOption,
+                  );
+                  if (!chosen) {
+                    setBookingError("Please select an available short-stay room option.");
+                    return;
+                  }
+                  void submitBooking(chosen.sharing, chosen.title, bookingNotes, {
+                    duration: "Short Stay",
+                    checkIn: checkInDate,
+                    checkOut: checkOutDate,
+                  });
+                  return;
+                }
                 if (selectedRoomOption === "general") {
-                  void submitBooking(null, "General availability enquiry", bookingNotes);
+                  void submitBooking(null, "General availability enquiry", bookingNotes, {
+                    duration: "Monthly Stay",
+                  });
                 } else {
-                  const chosen = roomSummaries.find(
+                  const chosen = monthlySummaries.find(
                     (r) => String(r.sharing) === selectedRoomOption,
                   );
                   void submitBooking(
                     chosen?.sharing ?? Number(selectedRoomOption),
                     chosen?.title ?? `${selectedRoomOption} sharing`,
                     bookingNotes,
+                    { duration: "Monthly Stay" },
                   );
                 }
               }}
             >
+              {bookingError && (
+                <p role="alert" className="text-sm font-semibold text-destructive">
+                  {bookingError}
+                </p>
+              )}
               <label className="grid gap-1.5 text-sm font-semibold">
-                Preferred room option
+                Stay duration
                 <select
                   className="form-control"
-                  value={selectedRoomOption}
-                  onChange={(event) => setSelectedRoomOption(event.target.value)}
+                  value={stayDuration}
+                  onChange={(event) =>
+                    handleStayDurationSwitch(
+                      event.target.value === "Short Stay" ? "Short Stay" : "Monthly Stay",
+                    )
+                  }
                 >
-                  {roomSummaries.map((room) => (
-                    <option key={room.id} value={String(room.sharing)}>
-                      {room.title} ({formatINR(room.rent)}/month · {room.available} available)
-                    </option>
-                  ))}
-                  <option value="general">General availability enquiry</option>
+                  {detail.supports_monthly_stay !== false && (
+                    <option value="Monthly Stay">Monthly Stay</option>
+                  )}
+                  {detail.supports_short_stay && <option value="Short Stay">Short Stay</option>}
                 </select>
               </label>
+
+              {stayDuration === "Short Stay" ? (
+                <>
+                  <label className="grid gap-1.5 text-sm font-semibold">
+                    Short-stay room option
+                    <select
+                      className="form-control"
+                      required
+                      value={selectedRoomOption}
+                      onChange={(event) => setSelectedRoomOption(event.target.value)}
+                    >
+                      {shortStaySummaries.length === 0 ? (
+                        <option value="">No short-stay rooms available</option>
+                      ) : (
+                        shortStaySummaries.map((room) => (
+                          <option
+                            key={room.id}
+                            value={String(room.sharing)}
+                            disabled={room.available <= 0}
+                          >
+                            {room.title} ({formatINR(room.rent)}/day · {room.available} available)
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1.5 text-sm font-semibold">
+                      From Date (Check-in)
+                      <Input
+                        type="date"
+                        name="check_in_date"
+                        required
+                        min={todayIso}
+                        value={checkInDate}
+                        onChange={(event) => {
+                          setBookingError("");
+                          setCheckInDate(event.target.value);
+                        }}
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold">
+                      To Date (Check-out)
+                      <Input
+                        type="date"
+                        name="check_out_date"
+                        required
+                        min={checkInDate || todayIso}
+                        value={checkOutDate}
+                        onChange={(event) => {
+                          setBookingError("");
+                          setCheckOutDate(event.target.value);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {checkInDate && checkOutDate && billableDays <= 0 && (
+                    <p className="text-xs font-semibold text-destructive">
+                      Check-out date must be later than check-in date.
+                    </p>
+                  )}
+                  {selectedShortRoom && billableDays > 0 && (
+                    <div className="rounded-md border border-border bg-page-tint p-3 text-xs">
+                      <p className="font-bold text-foreground">Estimated short-stay cost</p>
+                      <p className="mt-1 text-muted-foreground">
+                        {formatINR(selectedShortRoom.rent)}/day × {billableDays}{" "}
+                        {billableDays === 1 ? "billable day" : "billable days"} ={" "}
+                        <strong className="text-primary">{formatINR(estimatedShortTotal)}</strong>
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Billable days = Check-out date minus Check-in date.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Preferred room option
+                  <select
+                    className="form-control"
+                    value={selectedRoomOption}
+                    onChange={(event) => setSelectedRoomOption(event.target.value)}
+                  >
+                    {monthlySummaries.map((room) => (
+                      <option key={room.id} value={String(room.sharing)}>
+                        {room.title} ({formatINR(room.rent)}/month · {room.available} available)
+                      </option>
+                    ))}
+                    <option value="general">General availability enquiry</option>
+                  </select>
+                </label>
+              )}
+
               <label className="grid gap-1.5 text-sm font-semibold">
                 Message or move-in timeline (optional)
                 <Textarea
@@ -901,7 +1190,18 @@ function DetailPage({ propertyId }: { propertyId: string }) {
                 <Button type="button" variant="outline" onClick={() => setBookingModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="secondary" disabled={submittingBooking}>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  disabled={
+                    submittingBooking ||
+                    (stayDuration === "Short Stay" &&
+                      (shortStaySummaries.length === 0 ||
+                        !selectedShortRoom ||
+                        selectedShortRoom.available <= 0 ||
+                        billableDays <= 0))
+                  }
+                >
                   {submittingBooking ? "Sending..." : "Send enquiry"}
                 </Button>
               </div>
@@ -966,8 +1266,12 @@ function FacilityGrid({
               key={displayTitle || index}
               className={`flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card ${!included ? "opacity-55" : ""}`}
             >
-              <div className="relative aspect-[2.1] bg-muted">
-                <img src={image} alt={displayTitle} className="size-full object-cover" />
+              <div className="relative aspect-[2.1] w-full shrink-0 overflow-hidden bg-muted">
+                <img
+                  src={image}
+                  alt={displayTitle}
+                  className="absolute inset-0 size-full object-cover"
+                />
                 <span className="absolute bottom-3 left-3 grid size-10 place-items-center rounded-md bg-background text-primary shadow-xs">
                   <Icon className="size-5" aria-hidden="true" />
                 </span>
@@ -1079,54 +1383,91 @@ function FacilitiesPage() {
 function RoomCards({
   rooms,
   coverImage,
+  stayDuration = "Monthly Stay",
+  supportsMonthlyStay = true,
+  supportsShortStay = false,
+  onStayDurationChange,
   onBook,
 }: {
   rooms: RoomListingSummaryDto[];
   coverImage: string;
+  stayDuration?: StayDuration;
+  supportsMonthlyStay?: boolean;
+  supportsShortStay?: boolean;
+  onStayDurationChange?: (duration: StayDuration) => void;
   onBook: (room: RoomListingSummaryDto) => void;
 }) {
   const [shareFilter, setShareFilter] = useState<number | "All">("All");
   const sharingOptions = Array.from(new Set(rooms.map((r) => r.sharing))).sort((a, b) => a - b);
   const visible = rooms.filter((room) => shareFilter === "All" || room.sharing === shareFilter);
+  const isShortStay = stayDuration === "Short Stay";
 
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary">
-            Monthly stays
+            {isShortStay ? "Short stays" : "Monthly stays"}
           </p>
           <h2 className="mt-2 text-2xl font-extrabold">Rooms & sharing</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Choose the room size that works for you. Prices are shown per person, per month.
+            {isShortStay
+              ? "Choose a short-stay room option. Prices are shown per person, per day."
+              : "Choose the room size that works for you. Prices are shown per person, per month."}
           </p>
         </div>
-        {sharingOptions.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant={shareFilter === "All" ? "default" : "outline"}
-              onClick={() => setShareFilter("All")}
-            >
-              All rooms
-            </Button>
-            {sharingOptions.map((option) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {onStayDurationChange && (supportsMonthlyStay || supportsShortStay) && (
+            <div className="flex gap-1 rounded-md bg-muted p-1">
+              {supportsMonthlyStay && (
+                <Button
+                  size="sm"
+                  variant={stayDuration === "Monthly Stay" ? "default" : "ghost"}
+                  onClick={() => onStayDurationChange("Monthly Stay")}
+                >
+                  Monthly Stay
+                </Button>
+              )}
+              {supportsShortStay && (
+                <Button
+                  size="sm"
+                  variant={stayDuration === "Short Stay" ? "default" : "ghost"}
+                  onClick={() => onStayDurationChange("Short Stay")}
+                >
+                  Short Stay
+                </Button>
+              )}
+            </div>
+          )}
+          {sharingOptions.length > 0 && (
+            <div className="flex flex-wrap gap-2">
               <Button
-                key={option}
                 size="sm"
-                variant={shareFilter === option ? "default" : "outline"}
-                onClick={() => setShareFilter(option)}
+                variant={shareFilter === "All" ? "default" : "outline"}
+                onClick={() => setShareFilter("All")}
               >
-                {option === 2 ? "Twin sharing" : `${option} sharing`}
+                All rooms
               </Button>
-            ))}
-          </div>
-        )}
+              {sharingOptions.map((option) => (
+                <Button
+                  key={option}
+                  size="sm"
+                  variant={shareFilter === option ? "default" : "outline"}
+                  onClick={() => setShareFilter(option)}
+                >
+                  {option === 2 ? "Twin sharing" : `${option} sharing`}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {visible.length === 0 ? (
         <div className="mt-6 rounded-lg border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Room inventory has not been published for this property yet.
+          {isShortStay
+            ? "No short-stay room options have been configured for this property yet."
+            : "Room inventory has not been published for this property yet."}
         </div>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1139,6 +1480,12 @@ function RoomCards({
                 src={coverImage || "/images/sri-sadan-room.png"}
                 alt={`${room.title} hostel room`}
                 className="aspect-[1.55] w-full object-cover"
+                onError={(event) => {
+                  if (!event.currentTarget.dataset["fallbackApplied"]) {
+                    event.currentTarget.dataset["fallbackApplied"] = "1";
+                    event.currentTarget.src = "/images/sri-sadan-room.png";
+                  }
+                }}
               />
               <div className="p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -1173,10 +1520,15 @@ function RoomCards({
                         : formatINR(room.rent)}
                     </strong>
                     <span className="block text-[0.68rem] text-muted-foreground">
-                      per person / month
+                      {isShortStay ? "per person / day" : "per person / month"}
                     </span>
                   </p>
-                  <Button size="sm" variant="secondary" onClick={() => onBook(room)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={isShortStay && room.available <= 0}
+                    onClick={() => onBook(room)}
+                  >
                     Book now
                   </Button>
                 </div>
@@ -1878,21 +2230,26 @@ function ContactPage() {
 
 function ListHostelPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user, authReady, isAuthenticated, refreshUser } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [cityChoice, setCityChoice] = useState("Hyderabad");
+  const [customCity, setCustomCity] = useState("");
+  const [areaChoice, setAreaChoice] = useState("");
+  const [customArea, setCustomArea] = useState("");
 
   const citiesQuery = useQuery({
-    queryKey: ["hostel-cities"],
-    queryFn: getHostelCities,
+    queryKey: ["hostel-cities", "owner"],
+    queryFn: () => getHostelCities("owner"),
     staleTime: 60_000,
   });
 
   const knownCities = Array.from(
     new Set([
-      "Bengaluru",
       "Hyderabad",
+      "Bengaluru",
       "Pune",
       "Chennai",
       "Delhi",
@@ -1901,12 +2258,32 @@ function ListHostelPage() {
     ]),
   );
 
+  const effectiveCity = cityChoice === "__other__" ? customCity.trim() : cityChoice;
+  const areasQuery = useQuery({
+    queryKey: ["hostel-areas", "owner", effectiveCity],
+    queryFn: () => getHostelAreas(effectiveCity, "owner"),
+    enabled: Boolean(effectiveCity),
+    staleTime: 60_000,
+  });
+  const knownAreas = areasQuery.data?.areas ?? [];
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
     setError("");
     const form = event.currentTarget;
     const data = new FormData(form);
+    const resolvedCity = cityChoice === "__other__" ? customCity.trim() : cityChoice;
+    const resolvedLocality = areaChoice === "__other__" ? customArea.trim() : areaChoice;
+
+    if (!resolvedCity || resolvedCity.length < 2) {
+      setError("Please select or enter a valid city.");
+      return;
+    }
+    if (!resolvedLocality || resolvedLocality.length < 2) {
+      setError("Please select or enter a valid area / locality.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -1914,13 +2291,15 @@ function ListHostelPage() {
         owner_contact_name: String(data.get("owner") ?? "").trim(),
         contact_phone: String(data.get("phone") ?? "").trim(),
         name: String(data.get("hostel") ?? "").trim(),
-        city: String(data.get("city") ?? "").trim(),
-        locality: String(data.get("area") ?? "").trim(),
+        city: resolvedCity,
+        locality: resolvedLocality,
         accommodation_type: String(data.get("type") ?? "Co-Living") as AccommodationType,
         starting_monthly_rent: String(data.get("rent") ?? "0"),
         address: String(data.get("address") ?? "").trim(),
       });
       await refreshUser();
+      await queryClient.invalidateQueries({ queryKey: ["hostel-cities"] });
+      await queryClient.invalidateQueries({ queryKey: ["hostel-areas"] });
       setSubmitted(true);
       form.reset();
       toast.success("Hostel submitted for physical verification.");
@@ -2044,24 +2423,68 @@ function ListHostelPage() {
               <Input name="hostel" required placeholder="Your property name" />
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold">
-                City
-                <Input
-                  name="city"
-                  list="sri-sadan-cities"
-                  required
-                  placeholder="e.g. Bengaluru, Hyderabad"
-                />
-                <datalist id="sri-sadan-cities">
-                  {knownCities.map((city) => (
-                    <option key={city} value={city} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold">
-                Area / locality
-                <Input name="area" required placeholder="Neighbourhood" />
-              </label>
+              <div className="grid gap-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  City
+                  <select
+                    name="city"
+                    className="form-control"
+                    required
+                    value={cityChoice}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setCityChoice(next);
+                      setAreaChoice(next === "__other__" ? "__other__" : "");
+                      setCustomArea("");
+                    }}
+                  >
+                    {knownCities.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                    <option value="__other__">Others</option>
+                  </select>
+                </label>
+                {cityChoice === "__other__" && (
+                  <Input
+                    name="custom_city"
+                    required
+                    value={customCity}
+                    onChange={(event) => setCustomCity(event.target.value)}
+                    placeholder="Enter city name"
+                  />
+                )}
+              </div>
+              <div className="grid gap-2">
+                <label className="grid gap-1.5 text-sm font-semibold">
+                  Area / locality
+                  <select
+                    name="area"
+                    className="form-control"
+                    required
+                    value={areaChoice}
+                    onChange={(event) => setAreaChoice(event.target.value)}
+                  >
+                    <option value="">Select area / locality</option>
+                    {knownAreas.map((area) => (
+                      <option key={area} value={area}>
+                        {area}
+                      </option>
+                    ))}
+                    <option value="__other__">Others</option>
+                  </select>
+                </label>
+                {areaChoice === "__other__" && (
+                  <Input
+                    name="custom_area"
+                    required
+                    value={customArea}
+                    onChange={(event) => setCustomArea(event.target.value)}
+                    placeholder="Enter custom area / locality"
+                  />
+                )}
+              </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="grid gap-1.5 text-sm font-semibold">

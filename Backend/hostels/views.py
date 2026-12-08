@@ -25,6 +25,7 @@ from config.exceptions import ConflictError
 from hostels.filters import PublicHostelFilter
 from hostels.image_utils import verify_media_signature
 from hostels.models import (
+    Area,
     Facility,
     Favorite,
     Floor,
@@ -32,6 +33,7 @@ from hostels.models import (
     Hostel,
     HostelPhoto,
     Room,
+    StayDuration,
     VerificationStatus,
 )
 from hostels.serializers import (
@@ -57,6 +59,9 @@ from hostels.services import (
     build_room_listings_summary,
     ensure_weekly_food_menu,
     generate_unique_hostel_slug,
+    normalize_location_key,
+    normalize_location_text,
+    register_area_for_hostel,
     update_room_occupancy,
 )
 from interactions.models import WeeklyUpdate
@@ -137,16 +142,73 @@ class HostelCitiesView(APIView):
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
-        cities = list(
-            Hostel.objects.filter(
+        scope = request.query_params.get("scope", "public")
+        seen: dict[str, str] = {}
+
+        if scope == "owner":
+            for city in Area.objects.values_list("city", flat=True).distinct().order_by("city"):
+                clean = normalize_location_text(city)
+                if clean:
+                    seen.setdefault(clean.casefold(), clean)
+            hostel_cities = Hostel.objects.values_list("city", flat=True).distinct().order_by("city")
+        else:
+            hostel_cities = (
+                Hostel.objects.filter(
+                    verification_status=VerificationStatus.APPROVED,
+                    is_active=True,
+                )
+                .values_list("city", flat=True)
+                .distinct()
+                .order_by("city")
+            )
+
+        for city in hostel_cities:
+            clean = normalize_location_text(city)
+            if clean:
+                seen.setdefault(clean.casefold(), clean)
+
+        cities = sorted(seen.values(), key=lambda c: c.casefold())
+        return Response({"cities": cities}, status=status.HTTP_200_OK)
+
+
+class HostelAreasView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request):
+        raw_city = request.query_params.get("city", "")
+        clean_city = normalize_location_text(raw_city)
+        scope = request.query_params.get("scope", "public")
+
+        if not clean_city:
+            return Response({"city": "", "areas": []}, status=status.HTTP_200_OK)
+
+        norm_city = normalize_location_key(clean_city)
+        seen: dict[str, str] = {}
+
+        for area_name in (
+            Area.objects.filter(normalized_city=norm_city)
+            .values_list("name", flat=True)
+            .order_by("name")
+        ):
+            clean_area = normalize_location_text(area_name)
+            if clean_area:
+                seen.setdefault(clean_area.casefold(), clean_area)
+
+        hostel_qs = Hostel.objects.filter(city__iexact=clean_city)
+        if scope != "owner":
+            hostel_qs = hostel_qs.filter(
                 verification_status=VerificationStatus.APPROVED,
                 is_active=True,
             )
-            .values_list("city", flat=True)
-            .distinct()
-            .order_by("city")
-        )
-        return Response({"cities": cities}, status=status.HTTP_200_OK)
+
+        for loc in hostel_qs.values_list("locality", flat=True).distinct():
+            clean_area = normalize_location_text(loc)
+            if clean_area:
+                seen.setdefault(clean_area.casefold(), clean_area)
+
+        areas = sorted(seen.values(), key=lambda a: a.casefold())
+        return Response({"city": clean_city, "areas": areas}, status=status.HTTP_200_OK)
 
 
 class FacilitiesCatalogView(APIView):
@@ -178,9 +240,22 @@ class HostelRoomsPublicView(APIView):
         if sharing_param and sharing_param.isdigit():
             rooms_qs = rooms_qs.filter(sharing=int(sharing_param))
         rooms = list(rooms_qs)
-        summaries = build_room_listings_summary(rooms)
+        stay_duration = request.query_params.get("stay_duration", StayDuration.MONTHLY.value)
+        if stay_duration not in (StayDuration.MONTHLY.value, StayDuration.SHORT.value):
+            stay_duration = StayDuration.MONTHLY.value
+        summaries = build_room_listings_summary(rooms, stay_duration=stay_duration)
+        monthly_summaries = build_room_listings_summary(rooms, stay_duration=StayDuration.MONTHLY.value)
+        short_stay_summaries = build_room_listings_summary(rooms, stay_duration=StayDuration.SHORT.value)
         serialized_rooms = RoomSerializer(rooms, many=True, context={"request": request, "hostel": hostel}).data
-        return Response({"results": summaries, "rooms": serialized_rooms}, status=status.HTTP_200_OK)
+        return Response(
+            {
+                "results": summaries,
+                "monthly_results": monthly_summaries,
+                "short_stay_results": short_stay_summaries,
+                "rooms": serialized_rooms,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class HostelFacilitiesPublicView(APIView):
@@ -243,6 +318,7 @@ class HostelApplyView(APIView):
         serializer = HostelApplySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        canonical_city, canonical_locality = register_area_for_hostel(data["city"], data["locality"])
 
         hostel = Hostel.objects.create(
             owner=request.user,
@@ -251,8 +327,8 @@ class HostelApplyView(APIView):
             contact_email=request.user.email,
             name=data["name"],
             slug=generate_unique_hostel_slug(data["name"]),
-            city=data["city"],
-            locality=data["locality"],
+            city=canonical_city,
+            locality=canonical_locality,
             accommodation_type=data["accommodation_type"],
             starting_monthly_rent=data["starting_monthly_rent"],
             address=data["address"].strip(),
@@ -315,7 +391,7 @@ class ProtectedHostelMediaView(APIView):
 
         root = Path(settings.PRIVATE_MEDIA_ROOT).resolve()
         target = (root / file_path).resolve()
-        if not str(target).startswith(str(root)) or not target.is_file():
+        if not target.is_relative_to(root) or not target.is_file():
             raise Http404("Media file not found.")
 
         content_type, _ = mimetypes.guess_type(str(target))
@@ -430,6 +506,13 @@ class OwnerDashboardView(APIView):
                         "guest_name": b.resident.full_name,
                         "hostel_name": hostel.name,
                         "room_type": b.room_type,
+                        "stay_duration": b.stay_duration,
+                        "check_in_date": b.check_in_date.isoformat() if b.check_in_date else None,
+                        "check_out_date": b.check_out_date.isoformat() if b.check_out_date else None,
+                        "billable_days": b.billable_days,
+                        "daily_rate": f"{b.daily_rate:.2f}" if b.daily_rate is not None else None,
+                        "monthly_rate": f"{b.monthly_rate:.2f}" if b.monthly_rate is not None else None,
+                        "estimated_total": f"{b.estimated_total:.2f}" if b.estimated_total is not None else None,
                         "status": b.status,
                         "created_at": b.created_at.isoformat(),
                     }
@@ -910,7 +993,8 @@ class OwnerPreviewView(APIView):
             {
                 "is_owner_preview": True,
                 "hostel": HostelDetailSerializer(hostel, context=ctx).data,
-                "room_listings": build_room_listings_summary(rooms),
+                "room_listings": build_room_listings_summary(rooms, stay_duration=StayDuration.MONTHLY.value),
+                "short_stay_room_listings": build_room_listings_summary(rooms, stay_duration=StayDuration.SHORT.value),
                 "rooms": RoomSerializer(rooms, many=True, context=ctx).data,
                 "food_menu": FoodMenuDaySerializer(menu, many=True).data,
                 "photos": HostelPhotoSerializer(photos, many=True, context=ctx).data,

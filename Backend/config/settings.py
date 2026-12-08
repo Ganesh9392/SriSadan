@@ -9,8 +9,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
     DJANGO_DEBUG=(bool, False),
     DJANGO_ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
-    CORS_ALLOWED_ORIGINS=(list, ["http://localhost:3000", "http://127.0.0.1:3000"]),
-    CSRF_TRUSTED_ORIGINS=(list, ["http://localhost:3000", "http://127.0.0.1:3000"]),
+    CORS_ALLOWED_ORIGINS=(
+        list,
+        [
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ],
+    ),
+    CSRF_TRUSTED_ORIGINS=(
+        list,
+        [
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ],
+    ),
     EMAIL_VERIFICATION_REQUIRED=(bool, True),
     AUTH_COOKIE_SECURE=(bool, False),
     CSRF_COOKIE_SECURE=(bool, False),
@@ -175,7 +191,7 @@ AUTH_COOKIE_SECURE = env.bool("AUTH_COOKIE_SECURE", default=not DEBUG)
 AUTH_COOKIE_SAMESITE = env.str("AUTH_COOKIE_SAMESITE", default="Lax")
 AUTH_COOKIE_PATH = "/api/v1/auth/"
 
-FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:3000")
+FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:8080")
 
 # Cache (for rate limiting; configure Redis/Memcached in multi-worker production)
 RATE_LIMIT_CACHE_URL = env.str("RATE_LIMIT_CACHE_URL", default="locmemcache://")

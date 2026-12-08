@@ -3,7 +3,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from hostels.models import Facility, Favorite, Floor, FoodMenu, Hostel, HostelPhoto, Room, VerificationStatus
+from hostels.models import Area, Facility, Favorite, Floor, FoodMenu, Hostel, HostelPhoto, Room, VerificationStatus
 
 
 @admin.register(Facility)
@@ -111,3 +111,10 @@ class FavoriteAdmin(admin.ModelAdmin):
     list_display = ("user", "hostel", "created_at")
     search_fields = ("user__email", "hostel__name")
     raw_id_fields = ("user", "hostel")
+
+
+@admin.register(Area)
+class AreaAdmin(admin.ModelAdmin):
+    list_display = ("name", "city", "created_at")
+    list_filter = ("city",)
+    search_fields = ("name", "city")

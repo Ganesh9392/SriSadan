@@ -31,24 +31,44 @@ export function PropertyCard({ property }: { property: Property }) {
     }
   };
 
+  const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("a, button")) return;
+    void navigate({ to: "/hostels/$id", params: { id: property.id } });
+  };
+
   return (
-    <article className="overflow-hidden rounded-lg border border-border bg-card shadow-soft transition-shadow hover:shadow-md">
+    <article
+      className="relative cursor-pointer overflow-hidden rounded-lg border border-border bg-card shadow-soft transition-shadow hover:shadow-md"
+      onClick={handleCardClick}
+    >
       <div className="relative aspect-[1.55] overflow-hidden bg-muted">
         <img
+          key={property.image}
           src={property.image}
           alt={`${property.name} in ${property.city}`}
           className="size-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+          onError={(event) => {
+            if (!event.currentTarget.dataset["fallbackApplied"]) {
+              event.currentTarget.dataset["fallbackApplied"] = "1";
+              event.currentTarget.src = "/images/sri-sadan-building.png";
+            }
+          }}
         />
-        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-sm bg-background/95 px-2.5 py-1.5 text-xs font-bold text-primary">
+        <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1 rounded-sm bg-background/95 px-2.5 py-1.5 text-xs font-bold text-primary">
           <ShieldCheck className="size-3.5 text-brand-gold" /> Verified
         </span>
         <Button
           variant="outline"
           size="icon"
           disabled={toggling}
-          className="absolute right-3 top-3 size-9 rounded-full bg-background/95"
+          className="absolute right-3 top-3 z-10 size-9 rounded-full bg-background/95"
           aria-label={saved ? "Remove from saved stays" : "Save this stay"}
-          onClick={() => void handleToggleFavorite()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleToggleFavorite();
+          }}
         >
           <Heart className={saved ? "fill-current text-destructive" : ""} />
         </Button>
@@ -88,7 +108,11 @@ export function PropertyCard({ property }: { property: Property }) {
             <span className="ml-1 text-xs text-muted-foreground">/ month</span>
           </p>
           <Button variant="outline" size="sm" asChild>
-            <Link to="/hostels/$id" params={{ id: property.id }}>
+            <Link
+              to="/hostels/$id"
+              params={{ id: property.id }}
+              className="after:absolute after:inset-0 after:content-['']"
+            >
               View stay
             </Link>
           </Button>

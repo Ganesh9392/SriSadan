@@ -31,11 +31,13 @@ class ResidentBookingCreateView(APIView):
         data = serializer.validated_data
         hostel = data["hostel"]
         room_type = data["resolved_room_type"]
+        stay_duration = data["stay_duration"]
 
         if Booking.objects.filter(
             resident=request.user,
             hostel=hostel,
             room_type=room_type,
+            stay_duration=stay_duration,
             status=BookingStatus.PENDING,
         ).exists():
             raise ConflictError("You already have a pending enquiry for this room option at this hostel.")
@@ -47,6 +49,13 @@ class ResidentBookingCreateView(APIView):
                     hostel=hostel,
                     room_sharing=data.get("room_sharing"),
                     room_type=room_type,
+                    stay_duration=stay_duration,
+                    check_in_date=data.get("check_in_date"),
+                    check_out_date=data.get("check_out_date"),
+                    billable_days=data.get("billable_days"),
+                    daily_rate=data.get("daily_rate"),
+                    monthly_rate=data.get("monthly_rate"),
+                    estimated_total=data.get("estimated_total"),
                     notes=(data.get("notes") or "").strip(),
                     status=BookingStatus.PENDING,
                 )
