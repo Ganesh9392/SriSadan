@@ -21,7 +21,7 @@ FRONTEND_DIR = Path(os.environ.get("E2E_FRONTEND_DIR", str(BACKEND_DIR.parent / 
 
 DEFAULT_VENV_PYTHON = BACKEND_DIR / ".venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
 BACKEND_PYTHON = os.environ.get("E2E_BACKEND_PYTHON", str(DEFAULT_VENV_PYTHON if DEFAULT_VENV_PYTHON.exists() else Path(sys.executable)))
-BACKEND_URL = os.environ.get("E2E_BACKEND_URL", "http://127.0.0.1:8000")
+BACKEND_URL = os.environ.get("E2E_BACKEND_URL", "https://ecogrid-api.duckdns.org")
 FRONTEND_URL = os.environ.get("E2E_FRONTEND_URL", "http://127.0.0.1:3000")
 BROWSER_CHANNEL = os.environ.get("E2E_PLAYWRIGHT_CHANNEL", "msedge" if os.name == "nt" else "")
 

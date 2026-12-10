@@ -2,7 +2,7 @@ import type { UserDto } from "@/lib/api/types";
 
 export const API_BASE_URL =
   (import.meta.env["VITE_API_BASE_URL"] as string | undefined)?.replace(/\/+$/, "") ||
-  "http://127.0.0.1:8000";
+  "https://ecogrid-api.duckdns.org";
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
