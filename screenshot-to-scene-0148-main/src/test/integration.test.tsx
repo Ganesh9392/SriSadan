@@ -103,7 +103,7 @@ describe("Frontend API integration", () => {
 
     renderWithProviders(<SitePage page="home" />);
     expect(await screen.findByText("Safa Women's Living")).toBeInTheDocument();
-    expect(screen.getByText("₹11,500")).toBeInTheDocument();
+    expect(screen.getByText("₹11,500/month")).toBeInTheDocument();
 
     const heroHeading = screen.getByRole("heading", { name: /Find Your Stay\.\s*Feel at Home\./i });
     const heroSection = heroHeading.closest("section");
@@ -280,13 +280,13 @@ describe("Frontend API integration", () => {
     );
 
     renderWithProviders(<AccountPage mode="login" />);
-    fireEvent.change(screen.getByPlaceholderText("Email or phone number"), {
+    fireEvent.change(screen.getByPlaceholderText("Your user ID"), {
       target: { value: "owner@example.com" },
     });
     fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
       target: { value: "StrongPassword!123" },
     });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "owner" } });
+    fireEvent.click(screen.getByRole("button", { name: "House Owner Login" }));
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
     await waitFor(() => {

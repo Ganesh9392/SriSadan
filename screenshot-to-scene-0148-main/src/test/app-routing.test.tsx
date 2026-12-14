@@ -27,7 +27,6 @@ describe("App routing", () => {
       "/contact",
       "/list-your-hostel",
       "/login",
-      "/register",
       "/forgot-password",
       "/create-password",
       "/owner/dashboard",

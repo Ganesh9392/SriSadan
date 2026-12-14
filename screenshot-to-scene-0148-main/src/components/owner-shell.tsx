@@ -41,7 +41,7 @@ const ownerNav = [
   { to: "/owner/settings", label: "Update", icon: Settings },
 ] as const;
 
-const AUTH_PATHS = new Set(["/login", "/register", "/forgot-password", "/create-password"]);
+const AUTH_PATHS = new Set(["/login", "/forgot-password", "/create-password"]);
 
 export function OwnerShell({ children, active }: { children: React.ReactNode; active: string }) {
   const navigate = useNavigate();

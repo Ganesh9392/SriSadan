@@ -189,7 +189,7 @@ CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not DEBUG)
 AUTH_REFRESH_COOKIE_NAME = "srisadan_refresh"
 AUTH_COOKIE_SECURE = env.bool("AUTH_COOKIE_SECURE", default=not DEBUG)
 AUTH_COOKIE_SAMESITE = env.str("AUTH_COOKIE_SAMESITE", default="Lax")
-AUTH_COOKIE_PATH = "/api/v1/auth/"
+AUTH_COOKIE_PATH = "/"
 
 FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:8080")
 

@@ -20,6 +20,10 @@ export type HostelListQuery = {
   accommodation?: AccommodationType | "Any";
   stayDuration?: StayDuration;
   ordering?: "rating" | "-rating" | "monthly_rent" | "-monthly_rent";
+  minMonthlyRent?: number;
+  maxMonthlyRent?: number;
+  minDailyRent?: number;
+  maxDailyRent?: number;
   page?: number;
   pageSize?: number;
 };
@@ -34,6 +38,10 @@ export async function listHostels(
     params.set("accommodation", query.accommodation);
   if (query.stayDuration) params.set("stay_duration", query.stayDuration);
   if (query.ordering) params.set("ordering", query.ordering);
+  if (query.minMonthlyRent != null) params.set("min_monthly_rent", String(query.minMonthlyRent));
+  if (query.maxMonthlyRent != null) params.set("max_monthly_rent", String(query.maxMonthlyRent));
+  if (query.minDailyRent != null) params.set("min_daily_rent", String(query.minDailyRent));
+  if (query.maxDailyRent != null) params.set("max_daily_rent", String(query.maxDailyRent));
   if (query.page) params.set("page", String(query.page));
   if (query.pageSize) params.set("page_size", String(query.pageSize));
   const qs = params.toString();
@@ -164,6 +172,23 @@ export async function applyHostelListing(payload: {
   return await apiRequest<OwnerHostelProfileDto>("/api/v1/hostels/apply/", {
     method: "POST",
     body: payload,
+  });
+}
+
+export async function applyHostelApplication(payload: {
+  owner_contact_name: string;
+  contact_phone: string;
+  name: string;
+  city: string;
+  locality: string;
+  accommodation_type: AccommodationType;
+  starting_monthly_rent: string;
+  address: string;
+}): Promise<HostelApplicationDto> {
+  return await apiRequest<HostelApplicationDto>("/api/v1/hostels/application/", {
+    method: "POST",
+    body: payload,
+    auth: false,
   });
 }
 

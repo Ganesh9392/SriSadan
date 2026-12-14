@@ -3,7 +3,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from hostels.models import Area, Facility, Favorite, Floor, FoodMenu, Hostel, HostelPhoto, Room, VerificationStatus
+from hostels.models import Area, ApplicationStatus, Facility, Favorite, Floor, FoodMenu, Hostel, HostelApplication, HostelPhoto, Room, VerificationStatus
 
 
 @admin.register(Facility)
@@ -118,3 +118,49 @@ class AreaAdmin(admin.ModelAdmin):
     list_display = ("name", "city", "created_at")
     list_filter = ("city",)
     search_fields = ("name", "city")
+
+
+@admin.register(HostelApplication)
+class HostelApplicationAdmin(admin.ModelAdmin):
+    list_display = (
+        "hostel_name",
+        "owner_name",
+        "contact_phone",
+        "city",
+        "locality",
+        "accommodation_type",
+        "status",
+        "created_at",
+    )
+    list_filter = ("status", "accommodation_type", "city", "created_at")
+    search_fields = ("hostel_name", "owner_name", "contact_phone", "city", "locality")
+    raw_id_fields = ("reviewed_by",)
+    readonly_fields = ("id", "created_at", "updated_at", "reviewed_at", "reviewed_by")
+    actions = ("approve_applications", "reject_applications")
+
+    @admin.action(description="Approve selected applications")
+    def approve_applications(self, request, queryset):
+        now = timezone.now()
+        updated = queryset.filter(status=ApplicationStatus.PENDING).update(
+            status=ApplicationStatus.APPROVED,
+            reviewed_at=now,
+            reviewed_by=request.user,
+        )
+        self.message_user(request, f"{updated} application(s) approved.")
+
+    @admin.action(description="Reject selected applications")
+    def reject_applications(self, request, queryset):
+        now = timezone.now()
+        updated = queryset.filter(status=ApplicationStatus.PENDING).update(
+            status=ApplicationStatus.REJECTED,
+            reviewed_at=now,
+            reviewed_by=request.user,
+        )
+        self.message_user(request, f"{updated} application(s) rejected.")
+
+    def save_model(self, request, obj, form, change):
+        if change and "status" in form.changed_data:
+            if obj.status in (ApplicationStatus.APPROVED, ApplicationStatus.REJECTED):
+                obj.reviewed_at = timezone.now()
+                obj.reviewed_by = request.user
+        super().save_model(request, obj, form, change)

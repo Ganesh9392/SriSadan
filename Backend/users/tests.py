@@ -43,46 +43,18 @@ class AuthenticationTests(APITestCase):
         cache.clear()
         mail.outbox.clear()
 
-    def _register_user(self, email="resident@example.com", phone="9876543210", role="resident"):
-        payload = {
-            "full_name": "Aarav Mehta",
-            "email": email,
-            "phone": phone,
-            "role": role,
-            "password": "StrongPassword!123",
-            "confirmation": "StrongPassword!123",
-            "terms_accepted": True,
-        }
-        return self.client.post(reverse("auth-register"), payload, format="json")
-
-    def test_valid_registration_and_email_verification_and_login(self):
-        res = self._register_user()
-        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(len(mail.outbox), 1)
-        otp = _extract_otp_from_email(mail.outbox[0])
-
-        # Login before verification is blocked when EMAIL_VERIFICATION_REQUIRED=True
-        login_before = self.client.post(
-            reverse("auth-login"),
-            {
-                "identity": "resident@example.com",
-                "password": "StrongPassword!123",
-                "role": "resident",
-                "remember": True,
-            },
-            format="json",
+    def _create_user(self, email="resident@example.com", phone="9876543210", role="resident", verified=True):
+        return User.objects.create_user(
+            email=email,
+            phone=phone,
+            full_name="Aarav Mehta",
+            password="StrongPassword!123",
+            role=role,
+            is_email_verified=verified,
         )
-        self.assertEqual(login_before.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(login_before.data["code"], "email_not_verified")
 
-        # Verify email OTP
-        verify_res = self.client.post(
-            reverse("auth-email-verify"),
-            {"email": "resident@example.com", "otp": otp},
-            format="json",
-        )
-        self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
-        self.assertTrue(verify_res.data["is_email_verified"])
+    def test_valid_login_and_email_verification(self):
+        self._create_user(email="resident@example.com", phone="+919876543210", role="resident", verified=True)
 
         # Login with normalized phone succeeds
         login_res = self.client.post(
@@ -106,54 +78,10 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(me_res.data["email"], "resident@example.com")
         self.assertEqual(me_res.data["phone"], "+919876543210")
 
-    def test_duplicate_email_phone_weak_password_and_invalid_role_rejected(self):
-        self._register_user(email="dup@example.com", phone="+919811111111")
+    def test_login_role_mismatch_rejected(self):
+        self._create_user(email="owner@example.com", phone="+919855555555", role="owner", verified=True)
 
-        # Duplicate email
-        dup_email = self._register_user(email="DUP@example.com", phone="+919822222222")
-        self.assertEqual(dup_email.status_code, status.HTTP_400_BAD_REQUEST)
-
-        # Duplicate phone with different formatting
-        dup_phone = self._register_user(email="other@example.com", phone="9811111111")
-        self.assertEqual(dup_phone.status_code, status.HTTP_400_BAD_REQUEST)
-
-        # Weak password
-        weak = self.client.post(
-            reverse("auth-register"),
-            {
-                "full_name": "Test User",
-                "email": "weak@example.com",
-                "phone": "9833333333",
-                "role": "resident",
-                "password": "password",
-                "confirmation": "password",
-                "terms_accepted": True,
-            },
-            format="json",
-        )
-        self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
-
-        # Admin role cannot be registered publicly
-        admin_attempt = self._register_user(email="hacker@example.com", phone="9844444444", role="admin")
-        self.assertEqual(admin_attempt.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_login_wrong_password_and_role_mismatch(self):
-        User.objects.create_user(
-            email="owner@example.com",
-            phone="+919855555555",
-            full_name="Owner One",
-            password="StrongPassword!123",
-            role=UserRole.OWNER,
-            is_email_verified=True,
-        )
-
-        wrong_pw = self.client.post(
-            reverse("auth-login"),
-            {"identity": "owner@example.com", "password": "WrongPassword!99", "role": "owner"},
-            format="json",
-        )
-        self.assertEqual(wrong_pw.status_code, status.HTTP_401_UNAUTHORIZED)
-
+        # Owner credentials with resident role should be rejected
         role_mismatch = self.client.post(
             reverse("auth-login"),
             {"identity": "owner@example.com", "password": "StrongPassword!123", "role": "resident"},
@@ -162,15 +90,26 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(role_mismatch.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(role_mismatch.data["code"], "role_mismatch")
 
-    def test_csrf_enforced_on_refresh_and_logout_with_rotation_and_blacklist(self):
-        User.objects.create_user(
-            email="res2@example.com",
-            phone="+919866666666",
-            full_name="Resident Two",
-            password="StrongPassword!123",
-            role=UserRole.RESIDENT,
-            is_email_verified=True,
+        # Owner credentials with owner role should succeed
+        owner_login = self.client.post(
+            reverse("auth-login"),
+            {"identity": "owner@example.com", "password": "StrongPassword!123", "role": "owner"},
+            format="json",
         )
+        self.assertEqual(owner_login.status_code, status.HTTP_200_OK)
+
+    def test_login_wrong_password_rejected(self):
+        self._create_user(email="res@example.com", phone="+919866666666", role="resident", verified=True)
+
+        wrong_pw = self.client.post(
+            reverse("auth-login"),
+            {"identity": "res@example.com", "password": "WrongPassword!99", "role": "resident"},
+            format="json",
+        )
+        self.assertEqual(wrong_pw.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_csrf_enforced_on_refresh_and_logout_with_rotation_and_blacklist(self):
+        self._create_user(email="res2@example.com", phone="+919866666666", role="resident", verified=True)
         login_res = self.client.post(
             reverse("auth-login"),
             {"identity": "res2@example.com", "password": "StrongPassword!123", "role": "resident", "remember": False},

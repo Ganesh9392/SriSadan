@@ -1,23 +1,6 @@
 import { apiRequest, setAccessToken } from "@/lib/api/client";
 import type { UserDto } from "@/lib/api/types";
 
-export type RegisterInput = {
-  full_name: string;
-  email: string;
-  phone: string;
-  role: "resident" | "owner";
-  password: string;
-  confirmation: string;
-  terms_accepted: boolean;
-};
-
-export type RegisterResponse = {
-  user: UserDto;
-  verification_required: boolean;
-  verification_sent: boolean;
-  message: string;
-};
-
 export type LoginInput = {
   identity: string;
   password: string;
@@ -29,14 +12,6 @@ export type AuthResponse = {
   access_token: string;
   user: UserDto;
 };
-
-export async function registerAccount(input: RegisterInput): Promise<RegisterResponse> {
-  return await apiRequest<RegisterResponse>("/api/v1/auth/register/", {
-    method: "POST",
-    body: input,
-    auth: false,
-  });
-}
 
 export async function loginAccount(input: LoginInput): Promise<AuthResponse> {
   const data = await apiRequest<AuthResponse>("/api/v1/auth/login/", {
