@@ -26,7 +26,12 @@ class Booking(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="bookings",
+        null=True,
+        blank=True,
     )
+    guest_name = models.CharField(max_length=150, blank=True)
+    guest_phone = models.CharField(max_length=20, blank=True)
+    guest_email = models.EmailField(blank=True)
     hostel = models.ForeignKey(
         Hostel,
         on_delete=models.CASCADE,

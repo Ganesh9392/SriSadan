@@ -22,12 +22,23 @@ type AuthContextValue = {
   searchArea: string;
   searchType: AccommodationType | "Any";
   searchDuration: StayDuration;
+  minMonthlyRent: number | null;
+  maxMonthlyRent: number | null;
+  minDailyRent: number | null;
+  maxDailyRent: number | null;
   setSearchFilters: (
     city: string,
     type: AccommodationType | "Any",
     duration?: StayDuration,
     area?: string,
   ) => void;
+  setPriceFilters: (
+    minMonthly: number | null,
+    maxMonthly: number | null,
+    minDaily: number | null,
+    maxDaily: number | null,
+  ) => void;
+  resetPriceFilters: () => void;
   setSession: (accessToken: string, user: UserDto) => void;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -44,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [searchArea, setSearchArea] = useState("");
   const [searchType, setSearchType] = useState<AccommodationType | "Any">("Any");
   const [searchDuration, setSearchDuration] = useState<StayDuration>("Monthly Stay");
+  const [minMonthlyRent, setMinMonthlyRentState] = useState<number | null>(null);
+  const [maxMonthlyRent, setMaxMonthlyRentState] = useState<number | null>(null);
+  const [minDailyRent, setMinDailyRentState] = useState<number | null>(null);
+  const [maxDailyRent, setMaxDailyRentState] = useState<number | null>(null);
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
@@ -139,6 +154,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const setPriceFilters = useCallback(
+    (minMonthly: number | null, maxMonthly: number | null, minDaily: number | null, maxDaily: number | null) => {
+      setMinMonthlyRentState(minMonthly);
+      setMaxMonthlyRentState(maxMonthly);
+      setMinDailyRentState(minDaily);
+      setMaxDailyRentState(maxDaily);
+    },
+    [],
+  );
+
+  const resetPriceFilters = useCallback(() => {
+    setMinMonthlyRentState(null);
+    setMaxMonthlyRentState(null);
+    setMinDailyRentState(null);
+    setMaxDailyRentState(null);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -149,7 +181,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       searchArea,
       searchType,
       searchDuration,
+      minMonthlyRent,
+      maxMonthlyRent,
+      minDailyRent,
+      maxDailyRent,
       setSearchFilters,
+      setPriceFilters,
+      resetPriceFilters,
       setSession,
       refreshUser,
       logout,
@@ -164,7 +202,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       searchCity,
       searchDuration,
       searchType,
+      minMonthlyRent,
+      maxMonthlyRent,
+      minDailyRent,
+      maxDailyRent,
       setSearchFilters,
+      setPriceFilters,
+      resetPriceFilters,
       setSession,
       toggleFavorite,
       user,

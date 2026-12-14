@@ -18,7 +18,6 @@ from users.serializers import (
     EmailVerificationVerifySerializer,
     ForgotPasswordSerializer,
     LoginSerializer,
-    RegisterSerializer,
     ResetPasswordSerializer,
     UserPublicSerializer,
     VerifyOTPSerializer,
@@ -73,48 +72,6 @@ class CsrfCookieView(APIView):
     def get(self, request):
         token = get_token(request)
         return Response({"csrf_token": token}, status=status.HTTP_200_OK)
-
-
-class RegisterView(APIView):
-    permission_classes = [AllowAny]
-    throttle_classes = [OTPSendRateThrottle]
-
-    @extend_schema(request=RegisterSerializer, responses={201: OpenApiTypes.OBJECT})
-    def post(self, request):
-        serializer = RegisterSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        user = User.objects.create_user(
-            email=data["email"],
-            phone=data["phone"],
-            full_name=data["full_name"],
-            password=data["password"],
-            role=data["role"],
-            is_email_verified=False,
-            terms_accepted_at=timezone.now(),
-        )
-
-        verification_sent = True
-        try:
-            issue_otp_challenge(user, OTPPurpose.EMAIL_VERIFICATION)
-        except Exception:
-            verification_sent = False
-
-        get_token(request)
-        return Response(
-            {
-                "user": UserPublicSerializer(user).data,
-                "verification_required": settings.EMAIL_VERIFICATION_REQUIRED,
-                "verification_sent": verification_sent,
-                "message": (
-                    "Account created. Please verify your email address using the 6-digit code sent to your email."
-                    if verification_sent
-                    else "Account created. Please request a verification code to verify your email address."
-                ),
-            },
-            status=status.HTTP_201_CREATED,
-        )
 
 
 class LoginView(APIView):

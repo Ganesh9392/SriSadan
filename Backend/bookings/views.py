@@ -6,7 +6,7 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,6 +15,7 @@ from bookings.serializers import (
     BookingCreateSerializer,
     BookingSerializer,
     OwnerBookingStatusSerializer,
+    VisitorBookingCreateSerializer,
 )
 from config.exceptions import ConflictError
 from hostels.views import _get_owner_hostel_or_404
@@ -61,6 +62,44 @@ class ResidentBookingCreateView(APIView):
                 )
         except IntegrityError:
             raise ConflictError("You already have a pending enquiry for this room option at this hostel.")
+
+        return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
+
+
+class VisitorBookingCreateView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(request=VisitorBookingCreateSerializer, responses={201: BookingSerializer})
+    def post(self, request):
+        serializer = VisitorBookingCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        hostel = data["hostel"]
+        room_type = data["resolved_room_type"]
+        stay_duration = data["stay_duration"]
+
+        try:
+            with transaction.atomic():
+                booking = Booking.objects.create(
+                    resident=None,
+                    hostel=hostel,
+                    guest_name=data["guest_name"].strip(),
+                    guest_phone=data["guest_phone"].strip(),
+                    guest_email=data["guest_email"].strip(),
+                    room_sharing=data.get("room_sharing"),
+                    room_type=room_type,
+                    stay_duration=stay_duration,
+                    check_in_date=data.get("check_in_date"),
+                    check_out_date=data.get("check_out_date"),
+                    billable_days=data.get("billable_days"),
+                    daily_rate=data.get("daily_rate"),
+                    monthly_rate=data.get("monthly_rate"),
+                    estimated_total=data.get("estimated_total"),
+                    notes=(data.get("notes") or "").strip(),
+                    status=BookingStatus.PENDING,
+                )
+        except IntegrityError:
+            raise ConflictError("A pending enquiry for this room option at this hostel already exists.")
 
         return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
 

@@ -101,12 +101,16 @@ export function PropertyCard({ property }: { property: Property }) {
           })}
         </div>
         <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
-          <p className="min-w-0">
-            <strong className="text-lg font-extrabold text-primary">
-              {formatINR(property.monthlyRent)}
+          <div className="min-w-0">
+            <strong className="block text-lg font-extrabold text-primary">
+              {formatINR(property.monthlyRent)}/month
             </strong>
-            <span className="ml-1 text-xs text-muted-foreground">/ month</span>
-          </p>
+            {property.dailyRent != null && property.supportsShortStay ? (
+              <span className="block text-xs text-muted-foreground">
+                {formatINR(property.dailyRent)}/day
+              </span>
+            ) : null}
+          </div>
           <Button variant="outline" size="sm" asChild>
             <Link
               to="/hostels/$id"

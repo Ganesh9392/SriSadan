@@ -245,6 +245,332 @@ class BookingTests(APITestCase):
 class ConcurrentBookingTests(TransactionTestCase):
     """Verify duplicate booking prevention and single-transition status updates under concurrency on SQLite."""
 
+
+class VisitorBookingTests(APITestCase):
+    """Tests for anonymous visitor booking enquiry via POST /api/v1/bookings/visitor/."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            email="visitor_owner@example.com",
+            phone="+919810000020",
+            full_name="Visitor Owner",
+            password="StrongPassword!123",
+            role=UserRole.OWNER,
+            is_email_verified=True,
+        )
+        self.hostel = Hostel.objects.create(
+            owner=self.owner,
+            owner_contact_name="Visitor Owner",
+            contact_phone="+919810000020",
+            name="Visitor Hostel",
+            slug="visitor-hostel",
+            city="Chennai",
+            locality="T Nagar",
+            address="12 Main Road T Nagar Chennai",
+            accommodation_type=AccommodationType.CO_LIVING,
+            starting_monthly_rent=Decimal("10000.00"),
+            verification_status=VerificationStatus.APPROVED,
+            is_active=True,
+            verified_at=timezone.now(),
+        )
+        self.floor = Floor.objects.create(hostel=self.hostel, number=1)
+        self.monthly_room = Room.objects.create(
+            hostel=self.hostel,
+            floor=self.floor,
+            room_number="101",
+            sharing=2,
+            total_beds=2,
+            filled_beds=0,
+            monthly_rent=Decimal("16000.00"),
+        )
+        self.short_room = Room.objects.create(
+            hostel=self.hostel,
+            floor=self.floor,
+            room_number="102",
+            sharing=1,
+            total_beds=1,
+            filled_beds=0,
+            monthly_rent=Decimal("8000.00"),
+            daily_rent=Decimal("500.00"),
+            supports_short_stay=True,
+        )
+
+    def test_visitor_can_submit_monthly_stay_enquiry(self):
+        """Anonymous visitor can submit a valid monthly-stay request."""
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Guest User",
+                "guest_phone": "+919810000099",
+                "guest_email": "guest@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Monthly Stay",
+                "room_sharing": 2,
+                "notes": "Need a room for next month",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], "pending")
+        self.assertEqual(response.data["guest_name"], "Guest User")
+        self.assertEqual(response.data["guest_phone"], "+919810000099")
+        self.assertEqual(response.data["guest_email"], "guest@example.com")
+        self.assertEqual(response.data["hostel_name"], "Visitor Hostel")
+        self.assertEqual(response.data["room_type"], "Twin sharing")
+        self.assertEqual(response.data["stay_duration"], "Monthly Stay")
+        # No resident account created
+        self.assertTrue("resident" not in response.data or response.data.get("guest_name") == "Guest User")
+        booking = Booking.objects.get(reference=response.data["reference"])
+        self.assertIsNone(booking.resident_id)
+        self.assertEqual(booking.hostel_id, self.hostel.id)
+        self.assertEqual(booking.status, BookingStatus.PENDING)
+
+    def test_visitor_can_submit_short_stay_enquiry(self):
+        """Anonymous visitor can submit a valid short-stay request."""
+        self.hostel.supports_short_stay = True
+        self.hostel.save(update_fields=["supports_short_stay"])
+
+        today = timezone.localdate()
+        check_in = today + timedelta(days=1)
+        check_out = check_in + timedelta(days=3)
+
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Short Stay Guest",
+                "guest_phone": "+919810000088",
+                "guest_email": "short@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Short Stay",
+                "room_sharing": 1,
+                "check_in_date": check_in.isoformat(),
+                "check_out_date": check_out.isoformat(),
+                "notes": "3-day visit",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], "pending")
+        self.assertEqual(response.data["stay_duration"], "Short Stay")
+        self.assertEqual(response.data["room_type"], "Single room")
+        self.assertEqual(response.data["billable_days"], 3)
+        self.assertEqual(response.data["daily_rate"], "500.00")
+        self.assertEqual(response.data["estimated_total"], "1500.00")
+        booking = Booking.objects.get(reference=response.data["reference"])
+        self.assertIsNone(booking.resident_id)
+        self.assertEqual(booking.hostel_id, self.hostel.id)
+        self.assertEqual(booking.status, BookingStatus.PENDING)
+
+    def test_visitor_missing_required_fields_rejected(self):
+        """Missing required guest fields are rejected."""
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Monthly Stay",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_visitor_invalid_short_stay_dates_rejected(self):
+        """Invalid short-stay dates are rejected."""
+        self.hostel.supports_short_stay = True
+        self.hostel.save(update_fields=["supports_short_stay"])
+
+        today = timezone.localdate()
+        check_in = today + timedelta(days=1)
+
+        # Check-out <= check-in rejected
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Bad Date Guest",
+                "guest_phone": "+919810000077",
+                "guest_email": "baddate@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Short Stay",
+                "room_sharing": 1,
+                "check_in_date": check_in.isoformat(),
+                "check_out_date": check_in.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Past check-in rejected
+        past_date = today - timedelta(days=1)
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Past Date Guest",
+                "guest_phone": "+919810000077",
+                "guest_email": "past@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Short Stay",
+                "room_sharing": 1,
+                "check_in_date": past_date.isoformat(),
+                "check_out_date": (past_date + timedelta(days=1)).isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_visitor_invalid_room_selection_rejected(self):
+        """Invalid room selection for short stay is rejected."""
+        self.hostel.supports_short_stay = True
+        self.hostel.save(update_fields=["supports_short_stay"])
+
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Bad Room Guest",
+                "guest_phone": "+919810000066",
+                "guest_email": "badroom@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Short Stay",
+                "room_sharing": 99,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_visitor_unpublished_hostel_rejected(self):
+        """Booking for unpublished/unavailable hostel is rejected."""
+        unpublished = Hostel.objects.create(
+            owner=self.owner,
+            owner_contact_name="Visitor Owner",
+            contact_phone="+919810000020",
+            name="Unpublished Hostel",
+            slug="unpublished-hostel",
+            city="Chennai",
+            locality="T Nagar",
+            address="12 Side Road T Nagar Chennai",
+            accommodation_type=AccommodationType.BOYS,
+            starting_monthly_rent=Decimal("8000.00"),
+            verification_status=VerificationStatus.PENDING,
+            is_active=True,
+        )
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Guest",
+                "guest_phone": "+919810000055",
+                "guest_email": "guest@example.com",
+                "hostel_id": str(unpublished.id),
+                "stay_duration": "Monthly Stay",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_visitor_enquiry_visible_to_correct_owner(self):
+        """Visitor enquiry is visible to the correct hostel owner."""
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Owner Visible Guest",
+                "guest_phone": "+919810000044",
+                "guest_email": "visible@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Monthly Stay",
+                "room_sharing": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        # The correct owner can see it
+        self.client.force_authenticate(user=self.owner)
+        owner_list = self.client.get(reverse("owner-booking-list"))
+        self.assertEqual(owner_list.data["count"], 1)
+        self.assertEqual(owner_list.data["results"][0]["reference"], response.data["reference"])
+        self.assertEqual(owner_list.data["results"][0]["guest_name"], "Owner Visible Guest")
+
+        # Another owner cannot see it
+        other_owner = User.objects.create_user(
+            email="other_owner@example.com",
+            phone="+919810000033",
+            full_name="Other Owner",
+            password="StrongPassword!123",
+            role=UserRole.OWNER,
+            is_email_verified=True,
+        )
+        other_hostel = Hostel.objects.create(
+            owner=other_owner,
+            owner_contact_name="Other Owner",
+            contact_phone="+919810000033",
+            name="Other Hostel",
+            slug="other-hostel",
+            city="Delhi",
+            locality="Connaught Place",
+            address="99 Main Road Delhi",
+            accommodation_type=AccommodationType.BOYS,
+            starting_monthly_rent=Decimal("9000.00"),
+            verification_status=VerificationStatus.APPROVED,
+            is_active=True,
+            verified_at=timezone.now(),
+        )
+        self.client.force_authenticate(user=other_owner)
+        other_list = self.client.get(reverse("owner-booking-list"))
+        self.assertEqual(other_list.data["count"], 0)
+
+    def test_owner_can_confirm_visitor_enquiry(self):
+        """Owner can confirm a visitor enquiry."""
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Confirm Guest",
+                "guest_phone": "+919810000033",
+                "guest_email": "confirm@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Monthly Stay",
+                "room_sharing": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        booking_id = response.data["id"]
+
+        self.client.force_authenticate(user=self.owner)
+        confirm_res = self.client.patch(
+            reverse("owner-booking-status", kwargs={"id": booking_id}),
+            {"status": "confirmed"},
+            format="json",
+        )
+        self.assertEqual(confirm_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(confirm_res.data["status"], "confirmed")
+
+    def test_owner_can_reject_visitor_enquiry(self):
+        """Owner can reject a visitor enquiry."""
+        response = self.client.post(
+            reverse("visitor-booking-create"),
+            {
+                "guest_name": "Reject Guest",
+                "guest_phone": "+919810000022",
+                "guest_email": "reject@example.com",
+                "hostel_id": str(self.hostel.id),
+                "stay_duration": "Monthly Stay",
+                "room_sharing": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        booking_id = response.data["id"]
+
+        self.client.force_authenticate(user=self.owner)
+        reject_res = self.client.patch(
+            reverse("owner-booking-status", kwargs={"id": booking_id}),
+            {"status": "cancelled"},
+            format="json",
+        )
+        self.assertEqual(reject_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(reject_res.data["status"], "cancelled")
+
+
+class ConcurrentBookingTests(TransactionTestCase):
+    """Verify duplicate booking prevention and single-transition status updates under concurrency on SQLite."""
+
     def setUp(self):
         self.owner = User.objects.create_user(
             email="conc_bk_owner@example.com",

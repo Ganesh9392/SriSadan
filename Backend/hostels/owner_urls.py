@@ -2,6 +2,8 @@
 
 from django.urls import path
 from hostels.views import (
+    HostelApplicationListView,
+    HostelApplicationReviewView,
     OwnerCoverImageView,
     OwnerDashboardView,
     OwnerFacilitiesView,
@@ -24,6 +26,12 @@ urlpatterns = [
     path("dashboard/", OwnerDashboardView.as_view(), name="owner-dashboard"),
     path("profile/", OwnerProfileView.as_view(), name="owner-profile"),
     path("profile/cover-image/", OwnerCoverImageView.as_view(), name="owner-cover-image"),
+    path("applications/", HostelApplicationListView.as_view(), name="owner-applications"),
+    path(
+        "applications/<uuid:id>/review/",
+        HostelApplicationReviewView.as_view(),
+        name="owner-application-review",
+    ),
     path("floors/", OwnerFloorListCreateView.as_view(), name="owner-floors"),
     path("floors/<uuid:id>/", OwnerFloorDetailView.as_view(), name="owner-floor-detail"),
     path("rooms/", OwnerRoomListCreateView.as_view(), name="owner-rooms"),

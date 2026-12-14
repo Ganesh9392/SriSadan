@@ -7,11 +7,13 @@ from rest_framework import serializers
 from hostels.image_utils import build_hostel_media_url, validate_and_sanitize_image
 from hostels.models import (
     AccommodationType,
+    ApplicationStatus,
     Facility,
     Favorite,
     Floor,
     FoodMenu,
     Hostel,
+    HostelApplication,
     HostelPhoto,
     PhotoCategory,
     Room,
@@ -136,6 +138,8 @@ class HostelDetailSerializer(HostelSummarySerializer):
             "state",
             "district",
             "pincode",
+            "contact_phone",
+            "contact_email",
             "verification_status",
             "food_note",
             "meal_timings",
@@ -178,6 +182,88 @@ class HostelApplySerializer(serializers.Serializer):
         if len(cleaned) < 2:
             raise serializers.ValidationError("Enter a valid locality or area.")
         return cleaned
+
+
+class HostelApplicationCreateSerializer(serializers.Serializer):
+    owner_contact_name = serializers.CharField(max_length=150)
+    contact_phone = serializers.CharField(max_length=25)
+    name = serializers.CharField(max_length=200)
+    city = serializers.CharField(max_length=100)
+    locality = serializers.CharField(max_length=150)
+    accommodation_type = serializers.ChoiceField(choices=AccommodationType.choices)
+    starting_monthly_rent = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("1.00")
+    )
+    address = serializers.CharField(min_length=10, max_length=1000)
+
+    def validate_contact_phone(self, value: str) -> str:
+        try:
+            return normalize_phone_number(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+
+    def validate_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Enter a valid hostel name.")
+        return cleaned
+
+    def validate_city(self, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Choose or enter a valid city.")
+        return cleaned
+
+    def validate_locality(self, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Enter a valid locality or area.")
+        return cleaned
+
+    def create(self, validated_data):
+        return HostelApplication.objects.create(
+            owner_name=validated_data["owner_contact_name"],
+            contact_phone=validated_data["contact_phone"],
+            hostel_name=validated_data["name"],
+            city=validated_data["city"],
+            locality=validated_data["locality"],
+            accommodation_type=validated_data["accommodation_type"],
+            starting_monthly_rent=validated_data["starting_monthly_rent"],
+            address=validated_data["address"],
+        )
+
+
+class HostelApplicationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HostelApplication
+        fields = [
+            "id",
+            "owner_name",
+            "contact_phone",
+            "hostel_name",
+            "city",
+            "locality",
+            "accommodation_type",
+            "starting_monthly_rent",
+            "address",
+            "status",
+            "admin_notes",
+            "reviewed_at",
+            "reviewed_by",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class HostelApplicationReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[(ApplicationStatus.APPROVED, "Approved"), (ApplicationStatus.REJECTED, "Rejected")]
+    )
+    admin_notes = serializers.CharField(max_length=1000, allow_blank=True, required=False)
+
+    def validate_admin_notes(self, value: str) -> str:
+        return value.strip()
 
 
 class OwnerHostelProfileSerializer(serializers.ModelSerializer):

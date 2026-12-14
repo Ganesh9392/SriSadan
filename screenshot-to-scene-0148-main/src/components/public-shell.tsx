@@ -1,13 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, LogOut, Menu, X } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  LogOut,
+  Menu,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/brand";
+import { listHostels } from "@/lib/api/hostels";
 import { listMyBookings } from "@/lib/api/bookings";
 import { useAuth } from "@/lib/auth-context";
 import { formatDisplayDate, formatINR } from "@/lib/stays-data";
+import type { HostelSummaryDto } from "@/lib/api/types";
 
 const publicLinks = [
   { to: "/", label: "Home" },
@@ -21,6 +29,12 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
   const [enquiriesOpen, setEnquiriesOpen] = useState(false);
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
+
+  useEffect(() => {
+    if (isAuthenticated && user?.role === "resident") {
+      void navigate({ to: "/resident/dashboard" });
+    }
+  }, [isAuthenticated, user, navigate]);
 
   const myBookingsQuery = useQuery({
     queryKey: ["my-bookings", user?.id],
@@ -39,18 +53,48 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="relative z-20 border-b border-border bg-background">
-        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-5 px-4 sm:px-6 lg:px-8">
-          <Brand />
-          <nav className="hidden items-center gap-7 lg:flex" aria-label="Main navigation">
-            {publicLinks.map((item) => (
+          <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-5 px-4 sm:px-6 lg:px-8">
+            {isAuthenticated && user?.role === "resident" ? (
               <Link
-                key={item.label}
-                to={item.to}
-                className="text-sm font-semibold text-muted-foreground transition-colors hover:text-primary"
+                to="/resident/dashboard"
+                onClick={() => setMenuOpen(false)}
+                className="inline-flex min-w-0 items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
               >
-                {item.label}
+                <span className="grid size-11 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
+                  <Building2 className="size-6" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-extrabold leading-tight text-primary">
+                    SRI SADAN
+                  </span>
+                  <span className="block text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    Stays & Living
+                  </span>
+                </span>
               </Link>
-            ))}
+            ) : (
+              <Brand />
+            )}
+          <nav className="hidden items-center gap-7 lg:flex" aria-label="Main navigation">
+            {publicLinks.map((item) => {
+              if (isAuthenticated && user?.role === "resident") {
+                if (item.label === "Verified Listings" || item.label === "Contact Us") {
+                  return null;
+                }
+              }
+              if (item.label === "Best Prices") {
+                return isAuthenticated ? null : <BestPricesTrigger key={item.label} />;
+              }
+              return (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  className="text-sm font-semibold text-muted-foreground transition-colors hover:text-primary"
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             {isAuthenticated && user ? (
@@ -95,16 +139,26 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             aria-label="Mobile navigation"
           >
             <div className="mx-auto flex max-w-7xl flex-col gap-1">
-              {publicLinks.map((item) => (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-md px-3 py-3 text-sm font-semibold text-foreground hover:bg-muted"
-                >
-                  {item.label}
-                </Link>
-              ))}
+              {publicLinks.map((item) => {
+                if (isAuthenticated && user?.role === "resident") {
+                  if (item.label === "Verified Listings" || item.label === "Contact Us") {
+                    return null;
+                  }
+                }
+                if (item.label === "Best Prices") {
+                  return isAuthenticated ? null : <BestPricesTrigger key={item.label} />;
+                }
+                return (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-md px-3 py-3 text-sm font-semibold text-foreground hover:bg-muted"
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
               {isAuthenticated && user ? (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {user.role === "owner" ? (
@@ -259,6 +313,214 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           © 2026 SRI SADAN – Stays & Living. Find Your Stay. Feel at Home.
         </div>
       </footer>
+    </div>
+  );
+}
+
+function BestPricesTrigger() {
+  const navigate = useNavigate();
+  const {
+    setPriceFilters,
+    resetPriceFilters,
+    maxMonthlyRent,
+    maxDailyRent,
+  } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [maxMonthly, setMaxMonthly] = useState(maxMonthlyRent ?? 0);
+  const [maxDaily, setMaxDaily] = useState(maxDailyRent ?? 0);
+  const [sliderMinMonthly, setSliderMinMonthly] = useState(0);
+  const [sliderMaxMonthly, setSliderMaxMonthly] = useState(0);
+  const [sliderMinDaily, setSliderMinDaily] = useState(0);
+  const [sliderMaxDaily, setSliderMaxDaily] = useState(0);
+  const [boundariesLoaded, setBoundariesLoaded] = useState(false);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCloseTimeout = () => {
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+  };
+
+  const scheduleClose = () => {
+    clearCloseTimeout();
+    closeTimeoutRef.current = setTimeout(() => setOpen(false), 120);
+  };
+
+  const listingsQuery = useQuery({
+    queryKey: ["best-prices", "boundaries"],
+    queryFn: async () => {
+      const res = await listHostels({ page: 1, pageSize: 1000 });
+      return res.results;
+    },
+    staleTime: 5 * 60_000,
+  });
+
+  useEffect(() => {
+    if (!listingsQuery.data || boundariesLoaded) return;
+    const listings = listingsQuery.data;
+    const monthlyRents = listings
+      .map((h) => Number(h.monthly_rent))
+      .filter((r) => r > 0);
+    const dailyRents = listings
+      .map((h) => Number(h.daily_rent ?? 0))
+      .filter((r) => r > 0);
+    const weeklyRents = dailyRents.map((d) => d * 7);
+
+    if (monthlyRents.length > 0) {
+      const minM = Math.min(...monthlyRents);
+      const maxM = Math.max(...monthlyRents);
+      setSliderMinMonthly(minM);
+      setSliderMaxMonthly(maxM);
+      setMaxMonthly(maxMonthlyRent ?? maxM);
+    }
+    if (weeklyRents.length > 0) {
+      const minD = Math.min(...weeklyRents);
+      const maxD = Math.max(...weeklyRents);
+      setSliderMinDaily(minD);
+      setSliderMaxDaily(maxD);
+      setMaxDaily(maxDailyRent ?? maxD);
+    }
+    setBoundariesLoaded(true);
+  }, [listingsQuery.data, boundariesLoaded, maxMonthlyRent, maxDailyRent]);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 1024);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      const triggerElement = document.querySelector('[data-best-prices-trigger]');
+      const dropdownElement = document.querySelector('[data-best-prices-dropdown]');
+      const clickedInside =
+        triggerElement?.contains(target) ?? dropdownElement?.contains(target) ?? false;
+      if (!clickedInside) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [open]);
+
+  const handleApply = () => {
+    setPriceFilters(null, maxMonthly || null, null, maxDaily || null);
+    setOpen(false);
+    void navigate({ to: "/verified-listings" });
+  };
+
+  const handleReset = () => {
+    setMaxMonthly(boundariesLoaded ? sliderMaxMonthly : 0);
+    setMaxDaily(boundariesLoaded ? sliderMaxDaily : 0);
+    resetPriceFilters();
+    setOpen(false);
+  };
+
+  const toggle = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    setOpen((current) => !current);
+  };
+
+  const stopPropagation = (event: React.TouchEvent | React.PointerEvent | React.MouseEvent) => {
+    event.stopPropagation();
+  };
+
+  return (
+    <div
+      data-best-prices-trigger
+      className="relative group inline-block"
+      onPointerEnter={() => { if (!isMobile) { clearCloseTimeout(); setOpen(true); } }}
+      onPointerLeave={scheduleClose}
+    >
+      <button
+        type="button"
+        onPointerDown={stopPropagation}
+        onTouchStart={stopPropagation}
+        onClick={toggle}
+        className="text-sm font-semibold text-muted-foreground transition-colors hover:text-primary"
+      >
+        Best Prices
+      </button>
+      {open && (
+        <div
+          data-best-prices-dropdown
+          className={`
+            z-50 rounded-lg border border-border bg-card p-4 shadow-soft
+            ${isMobile
+              ? "fixed top-[84px] left-1/2 -translate-x-1/2 w-[calc(100%-1rem)] max-w-[340px]"
+              : "absolute top-full left-0 mt-0 w-[340px] max-w-[calc(100vw-2rem)]"}
+          `}
+          onPointerEnter={clearCloseTimeout}
+          onPointerLeave={scheduleClose}
+          onTouchStart={stopPropagation}
+          onPointerDown={stopPropagation}
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs font-bold text-muted-foreground uppercase">
+                Monthly Stay Cost (₹/month)
+              </p>
+              <div className="space-y-2">
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-[10px] text-muted-foreground">₹{sliderMinMonthly}</span>
+                  <span className="text-[10px] font-semibold text-foreground">
+                    ₹{maxMonthly}/month
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={sliderMinMonthly}
+                  max={sliderMaxMonthly}
+                  value={maxMonthly}
+                  onChange={(event) => setMaxMonthly(Number(event.target.value))}
+                  disabled={!boundariesLoaded || sliderMaxMonthly <= sliderMinMonthly}
+                  onTouchStart={stopPropagation}
+                  onPointerDown={stopPropagation}
+                  className="w-full accent-primary h-2"
+                />
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold text-muted-foreground uppercase">
+                Weekly Stay Cost (₹/week)
+              </p>
+              <div className="space-y-2">
+                <div className="flex items-end justify-between gap-2">
+                  <span className="text-[10px] text-muted-foreground">₹{sliderMinDaily}</span>
+                  <span className="text-[10px] font-semibold text-foreground">
+                    ₹{maxDaily}/week
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={sliderMinDaily}
+                  max={sliderMaxDaily}
+                  value={maxDaily}
+                  onChange={(event) => setMaxDaily(Number(event.target.value))}
+                  disabled={!boundariesLoaded || sliderMaxDaily <= sliderMinDaily}
+                  onTouchStart={stopPropagation}
+                  onPointerDown={stopPropagation}
+                  className="w-full accent-primary h-2"
+                />
+              </div>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Button type="button" variant="secondary" onClick={handleApply} className="w-full">
+                Apply
+              </Button>
+              <Button type="button" variant="outline" onClick={handleReset} className="w-full">
+                Reset
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

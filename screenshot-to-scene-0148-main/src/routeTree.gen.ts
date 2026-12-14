@@ -18,7 +18,6 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as ListYourHostelRouteImport } from './routes/list-your-hostel'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PhotosRouteImport } from './routes/photos'
-import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RoomsRouteImport } from './routes/rooms'
 import { Route as VerifiedListingsRouteImport } from './routes/verified-listings'
 import { Route as HostelsIdRouteImport } from './routes/hostels.$id'
@@ -34,6 +33,7 @@ import { Route as OwnerReviewsRouteImport } from './routes/owner.reviews'
 import { Route as OwnerRoomsRouteImport } from './routes/owner.rooms'
 import { Route as OwnerSettingsRouteImport } from './routes/owner.settings'
 import { Route as OwnerUpdatesRouteImport } from './routes/owner.updates'
+import { Route as ResidentDashboardRouteImport } from './routes/resident.dashboard'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -78,11 +78,6 @@ const LoginRoute = LoginRouteImport.update({
 const PhotosRoute = PhotosRouteImport.update({
   id: '/photos',
   path: '/photos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RoomsRoute = RoomsRouteImport.update({
@@ -160,6 +155,11 @@ const OwnerUpdatesRoute = OwnerUpdatesRouteImport.update({
   path: '/owner/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResidentDashboardRoute = ResidentDashboardRouteImport.update({
+  id: '/resident/dashboard',
+  path: '/resident/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -171,7 +171,6 @@ export interface FileRoutesByFullPath {
   '/list-your-hostel': typeof ListYourHostelRoute
   '/login': typeof LoginRoute
   '/photos': typeof PhotosRoute
-  '/register': typeof RegisterRoute
   '/rooms': typeof RoomsRoute
   '/verified-listings': typeof VerifiedListingsRoute
   '/hostels/$id': typeof HostelsIdRoute
@@ -187,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/owner/rooms': typeof OwnerRoomsRoute
   '/owner/settings': typeof OwnerSettingsRoute
   '/owner/updates': typeof OwnerUpdatesRoute
+  '/resident/dashboard': typeof ResidentDashboardRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -198,7 +198,6 @@ export interface FileRoutesByTo {
   '/list-your-hostel': typeof ListYourHostelRoute
   '/login': typeof LoginRoute
   '/photos': typeof PhotosRoute
-  '/register': typeof RegisterRoute
   '/rooms': typeof RoomsRoute
   '/verified-listings': typeof VerifiedListingsRoute
   '/hostels/$id': typeof HostelsIdRoute
@@ -214,6 +213,7 @@ export interface FileRoutesByTo {
   '/owner/rooms': typeof OwnerRoomsRoute
   '/owner/settings': typeof OwnerSettingsRoute
   '/owner/updates': typeof OwnerUpdatesRoute
+  '/resident/dashboard': typeof ResidentDashboardRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -226,7 +226,6 @@ export interface FileRoutesById {
   '/list-your-hostel': typeof ListYourHostelRoute
   '/login': typeof LoginRoute
   '/photos': typeof PhotosRoute
-  '/register': typeof RegisterRoute
   '/rooms': typeof RoomsRoute
   '/verified-listings': typeof VerifiedListingsRoute
   '/hostels/$id': typeof HostelsIdRoute
@@ -242,6 +241,7 @@ export interface FileRoutesById {
   '/owner/rooms': typeof OwnerRoomsRoute
   '/owner/settings': typeof OwnerSettingsRoute
   '/owner/updates': typeof OwnerUpdatesRoute
+  '/resident/dashboard': typeof ResidentDashboardRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -255,7 +255,6 @@ export interface FileRouteTypes {
     | '/list-your-hostel'
     | '/login'
     | '/photos'
-    | '/register'
     | '/rooms'
     | '/verified-listings'
     | '/hostels/$id'
@@ -271,6 +270,7 @@ export interface FileRouteTypes {
     | '/owner/rooms'
     | '/owner/settings'
     | '/owner/updates'
+    | '/resident/dashboard'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -282,7 +282,6 @@ export interface FileRouteTypes {
     | '/list-your-hostel'
     | '/login'
     | '/photos'
-    | '/register'
     | '/rooms'
     | '/verified-listings'
     | '/hostels/$id'
@@ -298,6 +297,7 @@ export interface FileRouteTypes {
     | '/owner/rooms'
     | '/owner/settings'
     | '/owner/updates'
+    | '/resident/dashboard'
   id:
     | '__root__'
     | '/'
@@ -309,7 +309,6 @@ export interface FileRouteTypes {
     | '/list-your-hostel'
     | '/login'
     | '/photos'
-    | '/register'
     | '/rooms'
     | '/verified-listings'
     | '/hostels/$id'
@@ -325,6 +324,7 @@ export interface FileRouteTypes {
     | '/owner/rooms'
     | '/owner/settings'
     | '/owner/updates'
+    | '/resident/dashboard'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -337,7 +337,6 @@ export interface RootRouteChildren {
   ListYourHostelRoute: typeof ListYourHostelRoute
   LoginRoute: typeof LoginRoute
   PhotosRoute: typeof PhotosRoute
-  RegisterRoute: typeof RegisterRoute
   RoomsRoute: typeof RoomsRoute
   VerifiedListingsRoute: typeof VerifiedListingsRoute
   HostelsIdRoute: typeof HostelsIdRoute
@@ -353,6 +352,7 @@ export interface RootRouteChildren {
   OwnerRoomsRoute: typeof OwnerRoomsRoute
   OwnerSettingsRoute: typeof OwnerSettingsRoute
   OwnerUpdatesRoute: typeof OwnerUpdatesRoute
+  ResidentDashboardRoute: typeof ResidentDashboardRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -418,13 +418,6 @@ declare module '@tanstack/react-router' {
       path: '/photos'
       fullPath: '/photos'
       preLoaderRoute: typeof PhotosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rooms': {
@@ -532,6 +525,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerUpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/resident/dashboard': {
+      id: '/resident/dashboard'
+      path: '/resident/dashboard'
+      fullPath: '/resident/dashboard'
+      preLoaderRoute: typeof ResidentDashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -545,7 +545,6 @@ const rootRouteChildren: RootRouteChildren = {
   ListYourHostelRoute: ListYourHostelRoute,
   LoginRoute: LoginRoute,
   PhotosRoute: PhotosRoute,
-  RegisterRoute: RegisterRoute,
   RoomsRoute: RoomsRoute,
   VerifiedListingsRoute: VerifiedListingsRoute,
   HostelsIdRoute: HostelsIdRoute,
@@ -561,6 +560,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoomsRoute: OwnerRoomsRoute,
   OwnerSettingsRoute: OwnerSettingsRoute,
   OwnerUpdatesRoute: OwnerUpdatesRoute,
+  ResidentDashboardRoute: ResidentDashboardRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -308,3 +308,64 @@ class Favorite(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "hostel"], name="unique_favorite_user_hostel"),
         ]
+
+
+class ApplicationStatus(models.TextChoices):
+    PENDING = "pending", "Pending Verification"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
+class HostelApplication(models.Model):
+    """Hostel listing application submitted for manual physical verification.
+
+    Submissions do NOT create user accounts, hostels, or dashboard access.
+    They are reviewed by authorized staff before any provisioning occurs.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner_name = models.CharField(max_length=150)
+    contact_phone = models.CharField(max_length=20)
+    hostel_name = models.CharField(max_length=200)
+    city = models.CharField(max_length=100, db_index=True)
+    locality = models.CharField(max_length=150)
+    accommodation_type = models.CharField(
+        max_length=20,
+        choices=AccommodationType.choices,
+        default=AccommodationType.CO_LIVING,
+    )
+    starting_monthly_rent = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("1.00"))],
+    )
+    address = models.TextField()
+
+    status = models.CharField(
+        max_length=20,
+        choices=ApplicationStatus.choices,
+        default=ApplicationStatus.PENDING,
+        db_index=True,
+    )
+    admin_notes = models.TextField(blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_hostel_applications",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"]),
+            models.Index(fields=["contact_phone"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.hostel_name} ({self.city}) – {self.status}"

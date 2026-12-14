@@ -15,7 +15,7 @@ from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -26,11 +26,13 @@ from hostels.filters import PublicHostelFilter
 from hostels.image_utils import verify_media_signature
 from hostels.models import (
     Area,
+    ApplicationStatus,
     Facility,
     Favorite,
     Floor,
     FoodMenu,
     Hostel,
+    HostelApplication,
     HostelPhoto,
     Room,
     StayDuration,
@@ -43,6 +45,9 @@ from hostels.serializers import (
     FloorSerializer,
     FoodMenuDaySerializer,
     HostelApplySerializer,
+    HostelApplicationCreateSerializer,
+    HostelApplicationReviewSerializer,
+    HostelApplicationSerializer,
     HostelDetailSerializer,
     HostelPhotoSerializer,
     HostelPhotoUploadSerializer,
@@ -340,6 +345,64 @@ class HostelApplyView(APIView):
         return Response(
             OwnerHostelProfileSerializer(annotated, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class HostelApplicationCreateView(APIView):
+    """Public endpoint to submit a hostel listing application for manual verification.
+
+    Does not create a user account, hostel record, or dashboard access.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        request=HostelApplicationCreateSerializer,
+        responses={201: HostelApplicationSerializer},
+    )
+    def post(self, request):
+        serializer = HostelApplicationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        application = serializer.save()
+        return Response(
+            HostelApplicationSerializer(application, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class HostelApplicationListView(generics.ListAPIView):
+    """List all hostel listing applications (staff/admin only)."""
+
+    permission_classes = [IsAdminUser]
+    serializer_class = HostelApplicationSerializer
+    queryset = HostelApplication.objects.all().order_by("-created_at")
+
+
+class HostelApplicationReviewView(APIView):
+    """Approve or reject a hostel listing application (staff/admin only)."""
+
+    permission_classes = [IsAdminUser]
+
+    @extend_schema(
+        request=HostelApplicationReviewSerializer,
+        responses={200: HostelApplicationSerializer},
+    )
+    def patch(self, request, id: str):
+        application = get_object_or_404(HostelApplication, id=id)
+        serializer = HostelApplicationReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        application.status = data["status"]
+        application.admin_notes = data.get("admin_notes", "") or ""
+        application.reviewed_at = timezone.now()
+        application.reviewed_by = request.user
+        application.save(update_fields=["status", "admin_notes", "reviewed_at", "reviewed_by", "updated_at"])
+
+        return Response(
+            HostelApplicationSerializer(application, context={"request": request}).data,
+            status=status.HTTP_200_OK,
         )
 
 

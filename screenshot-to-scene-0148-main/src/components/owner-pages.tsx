@@ -354,19 +354,13 @@ function Dashboard() {
         status={hostel.verification_status}
         rejectionReason={hostel.rejection_reason}
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             title: "Total rooms",
             value: stats.total_rooms,
             note: "Across all listed floors",
             icon: BedDouble,
-          },
-          {
-            title: "Total floors",
-            value: stats.total_floors,
-            note: "Building levels",
-            icon: ChevronRight,
           },
           {
             title: "Total beds",
@@ -391,6 +385,12 @@ function Dashboard() {
             value: `${stats.occupancy_percentage}%`,
             note: "Current bed occupancy",
             icon: ShieldCheck,
+          },
+          {
+            title: "Pending enquiries",
+            value: stats.pending_bookings_count,
+            note: "Awaiting your response",
+            icon: ArrowDownToLine,
           },
         ].map((item) => (
           <Stat key={item.title} {...item} />
@@ -444,12 +444,26 @@ function Dashboard() {
               className="aspect-[2.4] w-full rounded-md object-cover"
             />
             {todays_menu && (todays_menu.morning || todays_menu.afternoon || todays_menu.night) ? (
-              <>
-                <p className="mt-3 text-sm font-semibold">
-                  {todays_menu.afternoon || todays_menu.morning || todays_menu.night}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">{todays_menu.day} · Lunch</p>
-              </>
+              <div className="mt-3 space-y-2">
+                {todays_menu.morning && (
+                  <p className="text-sm font-semibold flex justify-between">
+                    <span>Breakfast</span>
+                    <span className="text-muted-foreground text-xs">{todays_menu.morning}</span>
+                  </p>
+                )}
+                {todays_menu.afternoon && (
+                  <p className="text-sm font-semibold flex justify-between">
+                    <span>Lunch</span>
+                    <span className="text-muted-foreground text-xs">{todays_menu.afternoon}</span>
+                  </p>
+                )}
+                {todays_menu.night && (
+                  <p className="text-sm font-semibold flex justify-between">
+                    <span>Dinner</span>
+                    <span className="text-muted-foreground text-xs">{todays_menu.night}</span>
+                  </p>
+                )}
+              </div>
             ) : (
               <p className="mt-3 text-xs text-muted-foreground">
                 Today's menu has not been configured yet.
@@ -2022,6 +2036,17 @@ function FoodManager() {
     );
   };
 
+  const clearDay = (dayIndex: number) => {
+    setMenu((prev) =>
+      prev.map((row) =>
+        row.day_of_week === dayIndex ? { ...row, morning: "", afternoon: "", night: "" } : row,
+      ),
+    );
+  };
+
+  const hasMeals = (day: FoodMenuDayDto) =>
+    Boolean(day.morning || day.afternoon || day.night);
+
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
@@ -2101,7 +2126,18 @@ function FoodManager() {
               key={day.day_of_week}
               className="grid gap-3 border-b border-border pb-4 last:border-0"
             >
-              <p className="text-sm font-bold">{day.day}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold">{day.day}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => clearDay(day.day_of_week)}
+                  disabled={!hasMeals(day)}
+                >
+                  <Trash2 className="size-4" /> Clear day
+                </Button>
+              </div>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
                   Morning
@@ -2128,6 +2164,11 @@ function FoodManager() {
                   />
                 </label>
               </div>
+              {!hasMeals(day) && (
+                <p className="text-xs text-muted-foreground">
+                  No meals configured for this day.
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -2692,10 +2733,10 @@ function BookingsPanel({
                     <span
                       className={`rounded-sm px-2 py-1 text-xs font-bold ${
                         booking.status === "confirmed"
-                          ? "bg-accent text-accent-foreground"
+                          ? "bg-green-100 text-green-800"
                           : booking.status === "cancelled"
-                            ? "bg-muted text-muted-foreground"
-                            : "bg-page-tint text-primary"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-blue-100 text-blue-800"
                       }`}
                     >
                       {displayStatus}

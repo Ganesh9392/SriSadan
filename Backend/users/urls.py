@@ -8,7 +8,6 @@ from users.views import (
     LogoutView,
     MeView,
     RefreshTokenView,
-    RegisterView,
     ResetPasswordView,
     SendEmailVerificationView,
     VerifyEmailView,
@@ -17,7 +16,6 @@ from users.views import (
 
 urlpatterns = [
     path("csrf/", CsrfCookieView.as_view(), name="auth-csrf"),
-    path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),
     path("refresh/", RefreshTokenView.as_view(), name="auth-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),

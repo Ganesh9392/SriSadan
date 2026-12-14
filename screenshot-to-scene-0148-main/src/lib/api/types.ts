@@ -73,6 +73,8 @@ export type HostelDetailDto = HostelSummaryDto & {
   state: string;
   district: string;
   pincode: string;
+  contact_phone: string;
+  contact_email: string;
   verification_status: VerificationStatus;
   food_note: string;
   meal_timings: { morning: string; afternoon: string; night: string };
@@ -244,6 +246,24 @@ export type OwnerHostelProfileDto = {
   total_beds: number;
   updated_at: string;
   reverification_triggered?: boolean;
+};
+
+export type HostelApplicationDto = {
+  id: string;
+  owner_name: string;
+  contact_phone: string;
+  hostel_name: string;
+  city: string;
+  locality: string;
+  accommodation_type: AccommodationType;
+  starting_monthly_rent: string;
+  address: string;
+  status: VerificationStatus;
+  admin_notes: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type OwnerDashboardDto = {
